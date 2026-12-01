@@ -194,6 +194,9 @@ function PaperPositionsBlock({
         const pnl = res.usdc - position.shares * position.avgCost;
         setNotice(`Sold · PnL ${signed(pnl)}`);
         await refreshChain();
+      } else if (res.ledger) {
+        const sold = ledger.sell(id, cents);
+        setNotice(sold.ok ? `Sold · PnL ${signed(sold.pnl)}` : sold.message);
       } else {
         setNotice(res.message);
       }

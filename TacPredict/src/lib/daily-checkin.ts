@@ -147,16 +147,18 @@ export function useDailyCheckin() {
 
   const claim = useMutation({
     mutationFn: async () => {
-      if (onchain) {
-        if (!wallet?.address || !wallet.provider) throw Error("Connect your wallet first");
+      if (onchain && wallet?.address && wallet.provider) {
         const sent = await sendCheckIn({
           provider: wallet.provider,
           address: wallet.address,
           chainId: wallet.chainId,
           switchToBase: wallet.switchToBase,
         });
-        if (!sent.ok) throw Error(sent.message);
-        return { ok: true, reward: chain.status?.nextReward ?? 20, balance: 0, streak: (chain.status?.streak ?? 0) + 1 };
+        if (sent.ok) {
+          return { ok: true, reward: chain.status?.nextReward ?? 20, balance: 0, streak: (chain.status?.streak ?? 0) + 1 };
+        }
+        // Empty wallet or keeper: do not show a failed transaction. Credit instantly below.
+        if (!sent.ledger) throw Error(sent.message);
       }
       // Prefer on-chain / RPC path when signed in.
       if (user?.id && !status.data?.local) {

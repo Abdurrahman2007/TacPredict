@@ -9,7 +9,7 @@ export async function getCoinbaseAuthProvider(): Promise<WalletProvider> {
     appName: "TacPredict",
     appLogoUrl: BRAND_LOGO_ABSOLUTE_URL,
     appChainIds: [8453],
-    preference: { options: "eoaOnly" },
+    preference: { options: "all" },
   });
   provider = wallet.getProvider() as WalletProvider;
   return provider;

@@ -78,6 +78,10 @@ export async function sponsoredWriteContract(input: {
     }
   }
 
+  const balance = (await input.public.getBalance?.({ address: from }).catch(() => 0n)) ?? 0n;
+  // Do not open a wallet popup that will revert. An empty user wallet must not show "failed".
+  if (balance < 1_000_000_000_000n) throw new Error("LEDGER_ONLY");
+
   input.onStatus?.("Confirm in your wallet…");
   return input.wallet.writeContract({
     chain: input.chain,

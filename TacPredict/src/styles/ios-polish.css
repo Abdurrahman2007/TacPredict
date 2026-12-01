@@ -180,36 +180,6 @@ nav[aria-label="Mobile navigation"] {
   font-size: 44px !important;
   line-height: 1.05;
 }
-/* Premium footer */
-.tp-site-footer {
-  margin: 32px auto 0;
-  padding: 20px 16px calc(20px + env(safe-area-inset-bottom));
-  border-top: 1px solid rgb(255 255 255 / 0.08);
-  text-align: center;
-  color: #9aa3b2;
-  font-size: 13px;
-  line-height: 1.6;
-}
-.tp-site-footer strong {
-  color: #e8edf3;
-  font-size: 15px;
-}
-.tp-site-footer a {
-  color: #c7d0dd;
-  text-decoration: underline;
-  text-underline-offset: 3px;
-}
-.tp-site-footer nav {
-  display: flex;
-  gap: 16px;
-  justify-content: center;
-  margin-top: 10px;
-}
-.tp-site-footer nav a {
-  min-height: 44px;
-  display: inline-flex;
-  align-items: center;
-}
 /* Respect reduced motion everywhere in this layer */
 @media (prefers-reduced-motion: reduce) {
   *,

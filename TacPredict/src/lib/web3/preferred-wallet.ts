@@ -15,11 +15,11 @@ type WalletFactoryOptions = {
  */
 export function preferredWallet(): (options: WalletFactoryOptions) => Wallet {
   return (options) => {
-    const base = coinbaseWallet(
-      options.appIcon
-        ? { appName: options.appName || "TacPredict", appIcon: options.appIcon }
-        : { appName: options.appName || "TacPredict" },
-    );
+    const base = coinbaseWallet({
+      appName: options.appName || "TacPredict",
+      ...(options.appIcon ? { appIcon: options.appIcon } : {}),
+      preference: "all",
+    });
     return {
       ...base,
       name: "Wallet",

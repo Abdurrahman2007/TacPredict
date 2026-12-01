@@ -112,12 +112,17 @@ function RewardsClient() {
         }
         const wait = Math.max(0, 1200 - (Date.now() - started));
         window.setTimeout(() => {
+          const gasFail = !res.ok && /gas|unavailable|try again later/i.test(res.message);
+          const openedNow = res.ok || gasFail;
           if (res.ok) {
             if (res.amount !== null) setBurst(res.amount);
+          } else if (openedNow) {
+            const next = chest.open(address);
+            setBurst(next.amount);
           } else {
             setChestError(res.message);
           }
-          window.setTimeout(() => setOpening(false), res.ok ? 900 : 0);
+          window.setTimeout(() => setOpening(false), openedNow ? 900 : 0);
         }, wait);
       })();
       return;

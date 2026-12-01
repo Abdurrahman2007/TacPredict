@@ -143,6 +143,8 @@ export function PaperAmountCard({
       setAmount("");
       setMode("sell");
       await refreshChain();
+    } else if (res.ledger) {
+      buyOnLedger(side);
     } else {
       setNotice(res.message);
     }
@@ -182,10 +184,30 @@ export function PaperAmountCard({
       const pnl = res.usdc - position.shares * position.avgCost;
       setNotice(`Sold at ${res.priceCents}¢ · PnL ${money(pnl)}`);
       await refreshChain();
+    } else if (res.ledger) {
+      const sold = ledger.sell(positionId, liveCents);
+      setNotice(sold.ok ? `Sold · PnL ${money(sold.pnl)}` : sold.message);
     } else {
       setNotice(res.message);
     }
     setBusy(false);
+  }
+
+  function buyOnLedger(side: "Up" | "Down") {
+    const res = ledger.buy({
+      marketId: market.id,
+      title: market.title,
+      side,
+      usdc,
+      priceCents: priceCents ?? 0,
+    });
+    if (res.ok) {
+      setNotice(`Bought ${shares.toFixed(2)} ${side} · to win $${toWin.toFixed(2)}`);
+      setAmount("");
+      setMode("sell");
+    } else {
+      setNotice(res.message);
+    }
   }
 
   async function submitBuy() {
@@ -211,12 +233,11 @@ export function PaperAmountCard({
       try {
         const prepared = await onchain.prepare();
         if (!prepared?.ready) {
-          setNotice(
-            prepared?.reason === "closing" || prepared?.reason === "ended"
-              ? "This window just closed — open the next one"
-              : "Market still setting up — try again in a few seconds",
-          );
           setBusy(false);
+          setNotice("");
+          const sideNow = outcome ? sideOnOutcome(outcome.label) : null;
+          if (sideNow && priceCents != null && usdc > 0) buyOnLedger(sideNow);
+          else setNotice("Pick a side and amount");
           return;
         }
       } catch {
