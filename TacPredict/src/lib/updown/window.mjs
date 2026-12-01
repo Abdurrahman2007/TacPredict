@@ -11,9 +11,13 @@ export const ASSETS = {
 };
 /** Product assets only — XRP permanently removed (no Base settlement path). */
 export const ASSET_KEYS = ["bitcoin", "ethereum", "solana", "bnb"];
-/** Product window lengths on Home / Up-Down (minutes). */
+/** Product window lengths (minutes). Home uses 24h only; Up/Down detail keeps short windows. */
 export const DURATIONS = [5, 15, 30];
 export const DISPLAY_DURATIONS = [5, 15, 30];
+/** Rolling UTC day markets on Home (BTC/ETH/SOL/BNB Yes/No). */
+export const DAY_DURATION = 1440;
+export const HOME_DURATIONS = [DAY_DURATION];
+export const ALL_DURATIONS = [...DURATIONS, DAY_DURATION];
 const SLUGS = { btc: "bitcoin", eth: "ethereum", sol: "solana", bnb: "bnb" };
 
 /** Coinbase candle sizes (seconds) that exist; the largest request is 300 candles. */
@@ -36,15 +40,19 @@ export function slugOf(asset) {
   return ASSETS[asset]?.short.toLowerCase() ?? "btc";
 }
 export function durationLabel(minutes) {
+  if (minutes >= 1440 && minutes % 1440 === 0) {
+    const d = minutes / 1440;
+    return d === 1 ? "1 day" : `${d} days`;
+  }
   if (minutes >= 60 && minutes % 60 === 0) {
     const h = minutes / 60;
     return h === 1 ? "1 hour" : `${h} hours`;
   }
   return `${minutes} min`;
 }
-export function parseDuration(value) {
+export function parseDuration(value, fallback = 5) {
   const n = Number(value);
-  return DISPLAY_DURATIONS.includes(n) ? n : 5;
+  return ALL_DURATIONS.includes(n) ? n : fallback;
 }
 
 export function windowStartFor(nowMs, minutes) {

@@ -3,9 +3,11 @@ import "@/styles/market-cards.css";
 import { Link } from "@tanstack/react-router";
 import type { Market } from "@/domain/markets/types";
 import { CoinGeckoChart } from "@/components/updown/coingecko-chart";
+import { OutcomeRow } from "@/components/outcome-row";
 import { useNow } from "@/lib/updown/use-clock";
 import {
   ASSETS,
+  DAY_DURATION,
   DISPLAY_DURATIONS,
   durationLabel,
   formatCountdown,
@@ -28,7 +30,7 @@ import { assetSettlementPolicy } from "@/lib/virtual/oracle-policy";
 import { rememberPaperOpen, runPaperSettleTick } from "@/lib/paper/settle-robot";
 import { useSticky } from "@/lib/ui/use-sticky";
 
-/** Paper settlement tick — ticks while Up/Down home is mounted. New windows are 5 / 30 min; legacy 15 min positions still settle. */
+/** Paper settlement tick — short windows plus the rolling UTC day, while Home is open. */
 function PaperSettleRobot() {
   const tickers = useQuery(spotTickersQueryOptions);
   useEffect(() => {
@@ -167,6 +169,89 @@ function AssetCard({
   );
 }
 
+function windowEndLabel(endMs: number) {
+  const text = new Intl.DateTimeFormat("en-US", {
+    month: "short",
+    day: "numeric",
+    hour: "numeric",
+    minute: "2-digit",
+    timeZone: "UTC",
+  }).format(new Date(endMs));
+  return text.replace(",", " ·");
+}
+
+/** World-style Yes/No card for the rolling UTC day. Yes = finishes higher. */
+function DayCard({ asset, nowMs }: { asset: UpDownAsset; nowMs: number }) {
+  const info = ASSETS[asset];
+  const minutes = DAY_DURATION;
+  const start = windowStartFor(nowMs, minutes);
+  const w = makeWindow(start, minutes);
+  const live = useLivePrice(asset, true);
+  const pw = usePriceWindow(asset, w, nowMs, true);
+  const windowKey = `${asset}-${minutes}-${w.start}`;
+  const spot = useSticky(pw.series.at(-1)?.price ?? live.price ?? null, windowKey);
+  const beat = useSticky(
+    pw.boundary ?? pw.series.find((p) => p.time >= w.start)?.price ?? null,
+    windowKey,
+  );
+  const remainingSec = Math.max(0, (w.end - nowMs) / 1000);
+  const odds = useSticky(spotShareOdds(spot, beat, minutes, remainingSec), windowKey);
+  const ledger = usePaperLedger();
+  const marketId = `reference-${asset}-${w.start}-${minutes}`;
+  const vol = paperVolumeFor(marketId, ledger.trades);
+  const yes = odds?.up ?? 0;
+  const no = odds?.down ?? 0;
+  const known = Boolean(odds);
+
+  useEffect(() => {
+    if (beat != null) rememberPaperOpen(asset, minutes, w.start, beat);
+  }, [asset, minutes, w.start, beat]);
+
+  const row = (label: "Yes" | "No", probability: number, index: number, side: "up" | "down") => (
+    <Link
+      to="/up-down/$asset"
+      params={{ asset: slugOf(asset) }}
+      search={{ d: minutes, side }}
+      className="tp-card-outcome ios-press"
+      aria-label={`${info.short} ${label} ${known ? `${Math.round(probability)} percent` : ""}`}
+    >
+      <img
+        src={cryptoLogoUrl(info.logo)}
+        alt=""
+        className="size-8 shrink-0 rounded-full"
+      />
+      <OutcomeRow
+        outcome={{
+          id: label.toLowerCase(),
+          label,
+          probability,
+          probabilityKnown: known,
+        }}
+        index={index}
+      />
+    </Link>
+  );
+
+  return (
+    <article className="ud-home-card tp-market-card tp-card" aria-label={`${info.name} 24 hour Yes or No`}>
+      <div className="tp-card-meta">
+        <span>
+          {info.name} · 24h
+        </span>
+        <time dateTime={new Date(w.end).toISOString()}>{windowEndLabel(w.end)}</time>
+      </div>
+      <div className="tp-card-outcomes">
+        {row("Yes", yes, 0, "up")}
+        {row("No", no, 1, "down")}
+      </div>
+      <footer className="tp-card-footer">
+        <span>Virtual USDC</span>
+        <span>{formatLiq(vol)} Vol</span>
+      </footer>
+    </article>
+  );
+}
+
 export function UpDownSection({
   snapshotTime,
   detailed = false,
@@ -202,7 +287,11 @@ export function UpDownSection({
       <PaperSettleRobot />
       <div className="mb-3 flex items-center justify-between gap-3">
         <h2 className="text-lg font-semibold tracking-tight sm:text-[22px]">
-          {fixedMinutes ? `Live · ${durationLabel(fixedMinutes)}` : "Trending Up & Down"}
+          {minutes === DAY_DURATION
+            ? "24h Yes / No"
+            : fixedMinutes
+              ? `Live · ${durationLabel(fixedMinutes)}`
+              : "Trending Up & Down"}
         </h2>
       </div>
       {!fixedMinutes && (
@@ -225,9 +314,13 @@ export function UpDownSection({
         </div>
       )}
       <div className="ud-home-grid grid gap-4 sm:grid-cols-2">
-        {CARDS.map(({ asset, large }) => (
-          <AssetCard key={asset} asset={asset} minutes={minutes} nowMs={nowMs} large={large} />
-        ))}
+        {CARDS.map(({ asset, large }) =>
+          minutes === DAY_DURATION ? (
+            <DayCard key={asset} asset={asset} nowMs={nowMs} />
+          ) : (
+            <AssetCard key={asset} asset={asset} minutes={minutes} nowMs={nowMs} large={large} />
+          ),
+        )}
       </div>
     </section>
   );

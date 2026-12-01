@@ -197,6 +197,9 @@ export function UpDownDetail({
   const paper = usePaperLedger();
   const referenceId = `reference-${asset}-${w.start}-${minutes}`;
   const paperVol = paperVolumeFor(referenceId, paper.trades);
+  const yesNo = minutes >= 1440;
+  const upLabel = yesNo ? "Yes" : "Up";
+  const downLabel = yesNo ? "No" : "Down";
   const reference: Market = {
     id: referenceId,
     title,
@@ -209,13 +212,13 @@ export function UpDownDetail({
     outcomes: [
       {
         id: "0",
-        label: "Up",
+        label: upLabel,
         probability: odds?.up ?? 50,
         probabilityKnown: Boolean(odds),
       },
       {
         id: "1",
-        label: "Down",
+        label: downLabel,
         probability: odds?.down ?? 50,
         probabilityKnown: Boolean(odds),
       },
@@ -231,8 +234,8 @@ export function UpDownDetail({
     ? {
         ...reference,
         outcomes: [
-          { id: "0", label: "Up", probability: odds.up, probabilityKnown: true },
-          { id: "1", label: "Down", probability: odds.down, probabilityKnown: true },
+          { id: "0", label: upLabel, probability: odds.up, probabilityKnown: true },
+          { id: "1", label: downLabel, probability: odds.down, probabilityKnown: true },
         ],
       }
     : reference;

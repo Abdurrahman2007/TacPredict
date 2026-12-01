@@ -1,5 +1,5 @@
-/** Canonical TacPredict mark (public/brand/tacpredict.svg); versioned so old logo caches cannot win. */
-export const BRAND_VERSION = "vector-20261109b";
+/** Canonical TacPredict mark. Versioned so a replaced logo cannot stay cached. */
+export const BRAND_VERSION = "glow-20261201a";
 export const BRAND_LOGO_URL = `/brand/tacpredict.svg?v=${BRAND_VERSION}`;
 export const BRAND_LOGO_ABSOLUTE_URL = `https://tacpredict.fun${BRAND_LOGO_URL}`;
 export const BRAND_SOCIAL_URL = `https://tacpredict.fun/brand/social-logo-v2.png?v=${BRAND_VERSION}`;

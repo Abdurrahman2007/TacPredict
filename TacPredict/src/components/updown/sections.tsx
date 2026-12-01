@@ -130,7 +130,7 @@ function PaperPositionsBlock({
   const openLogin = useLoginDialog();
   const onchain = useOnchainWindow(marketId);
   const refreshChain = useRefreshOnchain();
-  const chainMode = onchain.enabled;
+  const chainMode = onchain.enabled && onchain.supported;
   const zone = useTimeZone();
   const open = ledger.positions.filter((p) => p.marketId === marketId);
   const history = ledger.trades.filter((t) => t.marketId === marketId).slice(0, 20);

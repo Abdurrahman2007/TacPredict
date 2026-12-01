@@ -46,9 +46,9 @@ export function PaperAmountCard({
   const openLogin = useLoginDialog();
   const onchain = useOnchainWindow(market.id);
   const refreshChain = useRefreshOnchain();
-  // On-chain mode: the 5 and 15 minute windows trade real Virtual USDC on Base from the user's own wallet.
-  const chainMode = onchain.enabled;
-  const chainBlocked = chainMode && !onchain.supported;
+  // On-chain mode only for 5m/15m. A 24h Yes/No window stays on the paper ledger.
+  const chainMode = onchain.enabled && onchain.supported;
+  const chainBlocked = false;
   const needsWallet = chainMode && onchain.supported && !wallet?.address;
   const waiting = chainMode && onchain.supported && !onchain.ready;
   const windowLoading = chainMode && onchain.supported && Boolean(onchain.loading);
@@ -106,7 +106,7 @@ export function PaperAmountCard({
     () => ledger.positions.filter((p) => p.marketId === market.id),
     [ledger.positions, market.id],
   );
-  const sideOnOutcome = (label: string) => (/^up$/i.test(label) ? "Up" : "Down");
+  const sideOnOutcome = (label: string) => (/^(up|yes)$/i.test(label) ? "Up" : "Down");
 
   function liveCentsFor(side: "Up" | "Down") {
     return (

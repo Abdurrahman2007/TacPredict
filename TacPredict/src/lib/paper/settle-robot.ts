@@ -1,10 +1,13 @@
 /**
- * Client short-window paper settlement robot. New windows are 5 / 30 min; 15 min is kept here only so paper positions opened before the virtual-only cleanup still settle.
- * Records price-to-beat while a window is live; settles when it ends.
+ * Client paper settlement robot.
+ * Settles short windows (5/15/30) and rolling UTC 24h (1440) day markets.
+ * Correct side gets Virtual USDC automatically when the window ends; the next day
+ * window opens on the UTC clock.
  * Virtual USDC paper ledger only — no Mainnet / no chain broadcast.
  */
 import {
   ASSET_KEYS,
+  DAY_DURATION,
   windowStartFor,
   type UpDownAsset,
 } from "@/lib/updown/window.mjs";
@@ -12,6 +15,7 @@ import { paperOutcome } from "@/lib/paper/feed-v1-quote";
 import { settlePaperMarket } from "@/lib/paper/ledger";
 
 const SHORT = [5, 15, 30] as const;
+const SETTLE_DURATIONS = [...SHORT, DAY_DURATION] as const;
 const OPEN_KEY = "tac-paper-open-v1";
 
 type OpenMap = Record<string, number>;
@@ -98,15 +102,16 @@ export function settleClosedPaperWindow(
   return ok;
 }
 
-/** One tick: remember live opens + settle the previous slot for each short duration. */
+/** One tick: remember live short-window opens + settle the previous slot, including the UTC day. */
 export function runPaperSettleTick(getPrice: (asset: UpDownAsset) => number | null, nowMs = Date.now()) {
   let settled = 0;
   for (const asset of ASSET_KEYS as UpDownAsset[]) {
     const price = getPrice(asset);
     if (price == null) continue;
-    for (const minutes of SHORT) {
+    for (const minutes of SETTLE_DURATIONS) {
       const liveStart = windowStartFor(nowMs, minutes);
-      rememberPaperOpen(asset, minutes, liveStart, price);
+      // Day markets record the real window open from the card, not whatever the spot is mid-day.
+      if (minutes !== DAY_DURATION) rememberPaperOpen(asset, minutes, liveStart, price);
       const prevStart = liveStart - minutes * 60_000;
       if (settleClosedPaperWindow(asset, minutes, prevStart, price)) settled++;
     }

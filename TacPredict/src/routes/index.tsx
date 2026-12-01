@@ -2,6 +2,7 @@ import { createFileRoute } from "@tanstack/react-router";
 import { useSuspenseQuery } from "@tanstack/react-query";
 import { UpDownSection } from "@/components/up-down-section";
 import { nativeMarketFeedQueryOptions } from "@/lib/protocol/market-feed.functions";
+import { DAY_DURATION } from "@/lib/updown/window.mjs";
 import homeCss from "@/styles/home-reference.css?url";
 import updownCss from "@/styles/updown.css?url";
 
@@ -44,6 +45,7 @@ function HomePage() {
       <div className="home-crypto-chart">
         <UpDownSection
           detailed
+          fixedMinutes={DAY_DURATION}
           markets={nativeFeed.markets}
           snapshotTime={nativeFeed.updatedAt}
         />

@@ -438,12 +438,13 @@ html body .hd-v2::after {
 .hd-logo .brand-object-mark {
   position: relative;
   z-index: 1;
-  border-radius: 0;
+  border-radius: 16px;
   background: transparent;
+  transform: scale(1.08);
   transition: transform 0.3s cubic-bezier(0.32, 0.72, 0, 1);
 }
 .hd-brand:active .brand-object-mark {
-  transform: scale(0.94);
+  transform: scale(1.02);
 }
 .hd-name {
   background: linear-gradient(90deg, #fff, #cdd8ff);

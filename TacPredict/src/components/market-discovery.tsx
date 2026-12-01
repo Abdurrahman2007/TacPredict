@@ -86,7 +86,7 @@ export function MarketDiscovery() {
         </article>
         <article>
           <h3>Trade crypto Up/Down</h3>
-          <p>Bitcoin, Ethereum, Solana and BNB in 5m, 30m, 1h, 12h and 24h windows.</p>
+          <p>Bitcoin, Ethereum, Solana and BNB — rolling 24h Yes/No markets.</p>
         </article>
         <article>
           <h3>Your portfolio</h3>
