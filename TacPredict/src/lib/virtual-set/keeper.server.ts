@@ -7,8 +7,14 @@
  *   3. resolve finished markets (propose the result, wait out the 60 second challenge, finalize),
  *   4. pay out winners automatically (redeemFor is safe: funds only ever go to the holder),
  *   5. index fills from the Exchange contract.
- * A database lock makes sure two runs never share the wallet's nonce. Nothing is created or spent for pages nobody
- * is looking at, and markets nobody traded in are never resolved on chain.
+ * A database lock makes sure two runs never share the wallet's nonce.
+ *
+ * Spending rules (this wallet pays real ETH gas, so none of them is optional):
+ *   - Nothing is created or spent for pages nobody is looking at (a page counts for HOT_MINUTES after its last look).
+ *   - Every transaction is simulated first. A call that would revert is never sent, so it costs nothing.
+ *   - A transaction that still fails on chain is final: it is never sent again. The market is marked failed instead.
+ *   - Markets nobody traded in are never resolved on chain; the maker just merges its own inventory back.
+ *   - At most MAX_MARKETS_PER_HOUR markets are created per hour, and a few on-chain reverts in a row pause all sending.
  */
 import { encodeFunctionData, parseEventLogs, type Address, type Hex } from "viem";
 import type { SupabaseClient } from "@supabase/supabase-js";
@@ -30,6 +36,7 @@ import {
   type MarketRow,
 } from "./db.server";
 import { fillRowsFromLogs, tradeExecutedEvent } from "./fills.server";
+import { gasLimitFor, isRevertError, simCount } from "./gas-guard.mjs";
 import { evidenceHashFor, marketTerms, sourceHashFor } from "./market-terms.mjs";
 import {
   INVENTORY_LOW_WATER,
@@ -44,19 +51,28 @@ import {
   type VsetPublicClient,
 } from "./onchain.server";
 import {
-  OPEN_LEAD_SEC,
-  PRE_OPEN_SEC,
   PROPOSE_DELAY_SEC,
   RESOLUTION_WINDOW_SEC,
+  openAtFor,
   plannedWindows,
   windowOutcome,
+  worthPreparing,
   type PlannedWindow,
   type VsetAsset,
 } from "./schedule.mjs";
 
-const HOT_MINUTES = 20;
-const TX_BUDGET = 12;
+/** A page keeps its markets prepared this long after the last time somebody looked (the open page re-checks every 8 s). */
+const HOT_MINUTES = 3;
+const TX_BUDGET = 8;
 const LOCK_SECONDS = 25;
+/** Hard ceiling on markets created per hour, whoever is looking. Override with VSET_MAX_MARKETS_PER_HOUR. */
+const DEFAULT_MAX_MARKETS_PER_HOUR = 30;
+/** This many on-chain reverts within BREAKER_MINUTES pauses all sending until the window passes. */
+const BREAKER_REVERTS = 3;
+const BREAKER_MINUTES = 60;
+/** How long the end of a run waits for the transactions it just sent, so a fresh market is stocked in the same run. */
+const SETTLE_WAIT_MS = 14_000;
+const SETTLE_POLL_MS = 450;
 const CHALLENGE_WAIT_SEC = 62;
 /** Base txs are cheap; keep stocking while any usable gas remains (refill the keeper wallet when this trips often). */
 const MIN_KEEPER_ETH = 1_000_000_000_000n; // 0.000001 ETH
@@ -72,6 +88,7 @@ const GAS = {
   redeem: 180_000n,
   approve: 70_000n,
   withdraw: 90_000n,
+  merge: 160_000n,
 } as const;
 /** Hard ceiling for maxFeePerGas (0.02 gwei) — Base is usually far below this. */
 const MAX_FEE_CAP_WEI = 20_000_000n;
@@ -97,19 +114,37 @@ type Ctx = {
   /** Remaining ETH the keeper can spend this tick (shrinks after each send). */
   balance: bigint;
   sent: number;
+  /** Markets this run may still create before the hourly ceiling is reached. */
+  createsLeft: number;
+  /** True while the revert circuit breaker is open: nothing is sent. */
+  halted: boolean;
+  /** Markets whose stocking was refused by a dry run during this run (not retried again until the next run). */
+  simBlocked: Set<string>;
   report: TickReport;
   hot: Set<string>;
 };
 
 class BudgetReached extends Error {}
+/** The dry run of a call failed. Nothing was sent and nothing was spent. */
+class SimulationFailed extends Error {}
 
 const iso = (sec: number) => new Date(sec * 1000).toISOString();
 const secOf = (value: string) => Date.parse(value) / 1000;
 const messageOf = (error: unknown) => (error instanceof Error ? error.message : String(error)).slice(0, 300);
 const hotKey = (asset: string, minutes: number) => `${asset}:${minutes}`;
 
-async function send(ctx: Ctx, to: Address, data: Hex, gas: bigint, label: string): Promise<Hex> {
-  if (ctx.sent >= TX_BUDGET) throw new BudgetReached();
+async function send(ctx: Ctx, to: Address, data: Hex, ceiling: bigint, label: string): Promise<Hex> {
+  if (ctx.halted || ctx.sent >= TX_BUDGET) throw new BudgetReached();
+  // Dry run first. Simulating a call that would revert is free; sending it would burn real gas for nothing.
+  let estimate: bigint;
+  try {
+    estimate = await ctx.pub.estimateGas({ account: KEEPER_ADDRESS, to, data });
+  } catch (error) {
+    if (isRevertError(error)) throw new SimulationFailed(`${label}: ${messageOf(error)}`);
+    throw error;
+  }
+  const gas = gasLimitFor(estimate, ceiling);
+  if (gas === null) throw new SimulationFailed(`${label}: gas estimate ${estimate} is above the safety ceiling`);
   const need = gas * ctx.maxFeePerGas;
   if (ctx.balance < need) {
     ctx.report.errors.push(`skipped ${label}: need ${need} wei gas headroom, have ${ctx.balance}`);
@@ -132,18 +167,23 @@ async function send(ctx: Ctx, to: Address, data: Hex, gas: bigint, label: string
   return hash;
 }
 
+/** `send` for housekeeping where "not possible right now" just means "skip it": returns null instead of throwing. */
+async function sendIfPossible(ctx: Ctx, to: Address, data: Hex, ceiling: bigint, label: string): Promise<Hex | null> {
+  try {
+    return await send(ctx, to, data, ceiling, label);
+  } catch (error) {
+    if (!(error instanceof SimulationFailed)) throw error;
+    ctx.report.notes.push(`not sent (simulation): ${error.message}`.slice(0, 300));
+    return null;
+  }
+}
+
 async function receiptOf(pub: VsetPublicClient, hash: string): Promise<Receipt | null> {
   try {
     return await pub.getTransactionReceipt({ hash: hash as Hex });
   } catch {
     return null;
   }
-}
-
-/** "propose reverted #2" -> 2; used to retry a failed step a few times, never forever. */
-function retryCount(note: string | null, label: string): number {
-  const match = note ? new RegExp(`${label} reverted #(\\d+)`).exec(note) : null;
-  return match ? Number(match[1]) : 0;
 }
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -153,6 +193,7 @@ async function settleReceipts(ctx: Ctx, rows: MarketRow[]): Promise<void> {
   type Pending = { row: MarketRow; kind: "create" | "split" | "propose" | "finalize"; hash: string };
   const pending: Pending[] = [];
   for (const row of rows) {
+    if (row.failed) continue;
     if (row.create_tx && row.market_id === null) pending.push({ row, kind: "create", hash: row.create_tx });
     if (row.split_tx && !row.inventory_ready) pending.push({ row, kind: "split", hash: row.split_tx });
     if (row.propose_tx && !row.proposed_at) pending.push({ row, kind: "propose", hash: row.propose_tx });
@@ -163,7 +204,7 @@ async function settleReceipts(ctx: Ctx, rows: MarketRow[]): Promise<void> {
   for (let i = 0; i < pending.length; i += 1) {
     const item = pending[i];
     const receipt = receipts[i];
-    if (!item || !receipt) continue;
+    if (!item || !receipt || item.row.failed) continue;
     const { row, kind } = item;
     if (receipt.status === "success") {
       if (kind === "create") {
@@ -197,37 +238,14 @@ async function settleReceipts(ctx: Ctx, rows: MarketRow[]): Promise<void> {
       }
       continue;
     }
-    // Reverted. Retry create/split a few times (gas / RPC blips); resolution already retries.
-    if (kind === "create" || kind === "split") {
-      const tries = retryCount(row.last_error, kind) + 1;
-      const note = `${kind} reverted #${tries}`;
-      if (kind === "create") row.create_tx = null;
-      else row.split_tx = null;
-      row.last_error = note;
-      const giveUp = tries >= 3;
-      if (giveUp) row.failed = true;
-      await patchMarket(
-        ctx.db,
-        row.key,
-        kind === "create"
-          ? { create_tx: null, last_error: note, failed: giveUp }
-          : { split_tx: null, last_error: note, failed: giveUp, inventory_ready: false },
-      );
-    } else {
-      const tries = retryCount(row.last_error, kind) + 1;
-      const note = `${kind} reverted #${tries}`;
-      if (kind === "propose") row.propose_tx = null;
-      else row.finalize_tx = null;
-      row.last_error = note;
-      await patchMarket(
-        ctx.db,
-        row.key,
-        kind === "propose"
-          ? { propose_tx: null, last_error: note, failed: tries >= 3 }
-          : { finalize_tx: null, last_error: note, failed: tries >= 3 },
-      );
-      if (tries >= 3) row.failed = true;
-    }
+    // Reverted on chain. This is final: the same step is never sent again (every send costs real gas). The market is
+    // marked failed and the revert counts towards the circuit breaker. Anything that is still owed can be voided
+    // through the Oracle once the resolution deadline has passed.
+    const note = `${kind} reverted (not retried) ${item.hash}`;
+    row.failed = true;
+    row.last_error = note;
+    await patchMarket(ctx.db, row.key, { failed: true, last_error: note });
+    ctx.report.errors.push(`${kind} reverted for ${row.key}`);
   }
 }
 
@@ -265,7 +283,7 @@ async function ensureMakerSetup(ctx: Ctx): Promise<{ balance: bigint }> {
       functionName: "approve",
       args: [spender, MAKER_ALLOWANCE],
     });
-    await send(ctx, c.usdc, data, GAS.approve, "approve");
+    await sendIfPossible(ctx, c.usdc, data, GAS.approve, "approve");
   }
   if (!operator) {
     const data = encodeFunctionData({
@@ -273,11 +291,11 @@ async function ensureMakerSetup(ctx: Ctx): Promise<{ balance: bigint }> {
       functionName: "setApprovalForAll",
       args: [c.exchange, true],
     });
-    await send(ctx, c.positions, data, GAS.approve, "setApprovalForAll");
+    await sendIfPossible(ctx, c.positions, data, GAS.approve, "setApprovalForAll");
   }
   if (credits >= BOND_WITHDRAW_AT) {
     const data = encodeFunctionData({ abi: virtualResolutionOracleAbi, functionName: "withdrawBondCredit" });
-    await send(ctx, c.oracle, data, GAS.withdraw, "withdrawBondCredit");
+    await sendIfPossible(ctx, c.oracle, data, GAS.withdraw, "withdrawBondCredit");
   }
   return { balance };
 }
@@ -313,45 +331,26 @@ async function planWindows(ctx: Ctx, rows: MarketRow[], nowSec: number): Promise
   for (const row of (data ?? []) as MarketRow[]) rows.push(row);
 }
 
-/** Clear recoverable create/split failures so a hot window can be tried again while time remains. */
-async function reviveFailedCreates(ctx: Ctx, rows: MarketRow[], nowSec: number): Promise<void> {
-  for (const row of rows) {
-    if (!row.failed || row.market_id !== null || !ctx.hot.has(hotKey(row.asset, row.minutes))) continue;
-    if (secOf(row.end_at) - nowSec < 60) continue;
-    const err = row.last_error ?? "";
-    const createTries = retryCount(err, "create");
-    const splitTries = retryCount(err, "split");
-    const recoverable =
-      /create reverted|split reverted|create: no market id|window passed before/i.test(err) ||
-      (createTries > 0 && createTries < 3) ||
-      (splitTries > 0 && splitTries < 3);
-    if (!recoverable) continue;
-    if (createTries >= 3 || splitTries >= 3) continue;
-    row.failed = false;
-    row.create_tx = null;
-    row.split_tx = null;
-    row.inventory_ready = false;
-    await patchMarket(ctx.db, row.key, {
-      failed: false,
-      create_tx: null,
-      split_tx: null,
-      inventory_ready: false,
-      last_error: err || "retrying create",
-    });
-    ctx.report.notes.push(`revived ${row.key}`);
-  }
-}
-
 async function createMarkets(ctx: Ctx, rows: MarketRow[], nowSec: number): Promise<void> {
+  // Only windows that are running or start very soon are worth gas. Planning further ahead costs nothing.
   const todo = rows
-    .filter((row) => !row.create_tx && !row.failed && ctx.hot.has(hotKey(row.asset, row.minutes)))
+    .filter(
+      (row) =>
+        !row.create_tx &&
+        !row.failed &&
+        ctx.hot.has(hotKey(row.asset, row.minutes)) &&
+        worthPreparing(secOf(row.start_at), nowSec),
+    )
     .sort((a, b) => a.start_at.localeCompare(b.start_at));
   for (const row of todo) {
+    if (ctx.createsLeft <= 0) {
+      ctx.report.notes.push("hourly market limit reached: no new markets until it frees up");
+      return;
+    }
     const startSec = secOf(row.start_at);
     const endSec = secOf(row.end_at);
-    // Pre-open windows keep the lead buffer; mid-window recoveries open immediately so stocking can finish this tick.
-    const openAtSec =
-      startSec <= nowSec ? nowSec : Math.max(startSec - PRE_OPEN_SEC, nowSec + OPEN_LEAD_SEC);
+    // Read the clock again: the create must land before openAt, and the Registry rejects an openAt in the past.
+    const openAtSec = openAtFor(startSec, Math.floor(Date.now() / 1000));
     if (endSec - Math.max(startSec, openAtSec) < 45) {
       row.failed = true;
       await patchMarket(ctx.db, row.key, { failed: true, last_error: "window passed before it could be created" });
@@ -371,65 +370,99 @@ async function createMarkets(ctx: Ctx, rows: MarketRow[], nowSec: number): Promi
       functionName: "createMarket",
       args: [terms, metadataURI],
     });
-    const hash = await send(ctx, VSET_CONTRACTS.factory, data, GAS.create, `create ${row.key}`);
-    row.create_tx = hash;
-    row.open_at = iso(openAtSec);
-    await patchMarket(ctx.db, row.key, { create_tx: hash, open_at: row.open_at });
+    try {
+      const hash = await send(ctx, VSET_CONTRACTS.factory, data, GAS.create, `create ${row.key}`);
+      ctx.createsLeft -= 1;
+      row.create_tx = hash;
+      row.open_at = iso(openAtSec);
+      await patchMarket(ctx.db, row.key, { create_tx: hash, open_at: row.open_at });
+    } catch (error) {
+      if (!(error instanceof SimulationFailed)) throw error;
+      // The dry run said no, so nothing was sent. A few more dry runs are free; then the market is given up.
+      const tries = simCount(row.last_error, "create sim") + 1;
+      const note = `create sim #${tries}: ${error.message}`.slice(0, 300);
+      row.last_error = note;
+      row.failed = tries >= 3;
+      await patchMarket(ctx.db, row.key, { last_error: note, failed: row.failed });
+      ctx.report.notes.push(`not sent (simulation): ${note}`);
+    }
   }
 }
 
-async function stockMarkets(ctx: Ctx, rows: MarketRow[], nowSec: number): Promise<MarketRow[]> {
+/** First stock of a market: the maker splits collateral into shares so quotes can be filled. */
+async function stockNew(ctx: Ctx, rows: MarketRow[], nowSec: number): Promise<MarketRow[]> {
   const stocked: MarketRow[] = [];
   const watched = rows.filter(
     (row) => row.market_id !== null && !row.failed && ctx.hot.has(hotKey(row.asset, row.minutes)),
   );
   for (const row of watched) {
-    if (row.split_tx || row.market_id === null) continue;
+    if (row.split_tx || row.market_id === null || ctx.simBlocked.has(row.key)) continue;
     if (nowSec > secOf(row.end_at) - 25) continue;
-    // Stock once the market exists and its open time (or the window start) has been reached.
-    if (nowSec < secOf(row.open_at) && nowSec < secOf(row.start_at)) continue;
+    // The Positions contract only splits once the market is open, and open_at is the time the Registry was given.
+    if (nowSec < secOf(row.open_at)) continue;
     const data = encodeFunctionData({
       abi: virtualConditionalPositionsAbi,
       functionName: "split",
       args: [BigInt(row.market_id), INVENTORY_PER_SIDE],
     });
-    const hash = await send(ctx, VSET_CONTRACTS.positions, data, GAS.split, `split ${row.key}`);
-    row.split_tx = hash;
-    stocked.push(row);
-    await patchMarket(ctx.db, row.key, { split_tx: hash });
-  }
-  // Top up a side that is running low in a market people are trading.
-  const trading = watched.filter(
-    (row) => row.inventory_ready && nowSec < secOf(row.end_at) - 40 && nowSec >= secOf(row.start_at),
-  );
-  if (trading.length) {
-    const balances = await Promise.all(
-      trading.map(async (row) => {
-        const id = row.market_id as number;
-        const [up, down] = await Promise.all([tokenIdOf(id, 0), tokenIdOf(id, 1)]);
-        const read = (token: bigint) =>
-          ctx.pub.readContract({
-            address: VSET_CONTRACTS.positions,
-            abi: virtualConditionalPositionsAbi,
-            functionName: "balanceOf",
-            args: [KEEPER_ADDRESS, token],
-          });
-        const [a, b] = await Promise.all([read(up), read(down)]);
-        return a < INVENTORY_LOW_WATER || b < INVENTORY_LOW_WATER;
-      }),
-    );
-    for (let i = 0; i < trading.length; i += 1) {
-      const row = trading[i];
-      if (!row || !balances[i] || row.market_id === null) continue;
-      const data = encodeFunctionData({
-        abi: virtualConditionalPositionsAbi,
-        functionName: "split",
-        args: [BigInt(row.market_id), INVENTORY_PER_SIDE],
-      });
-      await send(ctx, VSET_CONTRACTS.positions, data, GAS.split, `top-up ${row.key}`);
+    try {
+      const hash = await send(ctx, VSET_CONTRACTS.positions, data, GAS.split, `split ${row.key}`);
+      row.split_tx = hash;
+      stocked.push(row);
+      await patchMarket(ctx.db, row.key, { split_tx: hash });
+    } catch (error) {
+      if (!(error instanceof SimulationFailed)) throw error;
+      // Nothing was sent, so nothing was spent. It may only be that the market is not open for another instant: that
+      // is dry-run again a moment later. Any other refusal is left for the next run. Never counted as a failure.
+      if (!/not open/i.test(error.message)) ctx.simBlocked.add(row.key);
+      const note = `split sim: ${error.message}`.slice(0, 300);
+      ctx.report.notes.push(`not sent (simulation): ${note}`);
+      if (row.last_error !== note) {
+        row.last_error = note;
+        await patchMarket(ctx.db, row.key, { last_error: note });
+      }
     }
   }
   return stocked;
+}
+
+/** Top up a side that is running low in a market people are trading. */
+async function topUp(ctx: Ctx, rows: MarketRow[], nowSec: number): Promise<void> {
+  const trading = rows.filter(
+    (row) =>
+      row.market_id !== null &&
+      !row.failed &&
+      ctx.hot.has(hotKey(row.asset, row.minutes)) &&
+      row.inventory_ready &&
+      nowSec < secOf(row.end_at) - 40 &&
+      nowSec >= secOf(row.start_at),
+  );
+  if (!trading.length) return;
+  const low = await Promise.all(
+    trading.map(async (row) => {
+      const id = row.market_id as number;
+      const [up, down] = await Promise.all([tokenIdOf(id, 0), tokenIdOf(id, 1)]);
+      const read = (token: bigint) =>
+        ctx.pub.readContract({
+          address: VSET_CONTRACTS.positions,
+          abi: virtualConditionalPositionsAbi,
+          functionName: "balanceOf",
+          args: [KEEPER_ADDRESS, token],
+        });
+      const [a, b] = await Promise.all([read(up), read(down)]);
+      return a < INVENTORY_LOW_WATER || b < INVENTORY_LOW_WATER;
+    }),
+  );
+  for (let i = 0; i < trading.length; i += 1) {
+    const row = trading[i];
+    if (!row || !low[i] || row.market_id === null) continue;
+    const data = encodeFunctionData({
+      abi: virtualConditionalPositionsAbi,
+      functionName: "split",
+      args: [BigInt(row.market_id), INVENTORY_PER_SIDE],
+    });
+    await sendIfPossible(ctx, VSET_CONTRACTS.positions, data, GAS.split, `top-up ${row.key}`);
+  }
 }
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -464,6 +497,70 @@ async function windowPrices(rows: MarketRow[], nowSec: number): Promise<Map<stri
   return out;
 }
 
+/**
+ * True when the maker holds every share that exists for this market, so nobody else can be owed anything.
+ * (Shares always come in complete sets, so "the maker holds as many of each side as are locked" means no one else
+ * holds any.) Any read that fails counts as "traded": the safe answer is to settle normally.
+ */
+async function isUntraded(ctx: Ctx, marketId: number): Promise<boolean> {
+  try {
+    const read = (token: bigint) =>
+      ctx.pub.readContract({
+        address: VSET_CONTRACTS.positions,
+        abi: virtualConditionalPositionsAbi,
+        functionName: "balanceOf",
+        args: [KEEPER_ADDRESS, token],
+      });
+    const [upToken, downToken] = await Promise.all([tokenIdOf(marketId, 0), tokenIdOf(marketId, 1)]);
+    const locked = await ctx.pub.readContract({
+      address: VSET_CONTRACTS.positions,
+      abi: virtualConditionalPositionsAbi,
+      functionName: "collateralLocked",
+      args: [BigInt(marketId)],
+    });
+    const up = await read(upToken);
+    const down = await read(downToken);
+    return up >= locked && down >= locked;
+  } catch {
+    return false;
+  }
+}
+
+/** Gives the maker's own untouched inventory back as collateral and closes the books on the market. */
+async function mergeUntraded(ctx: Ctx, row: MarketRow, nowSec: number): Promise<void> {
+  const marketId = row.market_id as number;
+  const locked = await ctx.pub
+    .readContract({
+      address: VSET_CONTRACTS.positions,
+      abi: virtualConditionalPositionsAbi,
+      functionName: "collateralLocked",
+      args: [BigInt(marketId)],
+    })
+    .catch(() => null);
+  if (locked === null) return;
+  if (locked === 0n) {
+    row.redeemed = true;
+    await patchMarket(ctx.db, row.key, { redeemed: true, last_error: "untraded: nothing locked" });
+    return;
+  }
+  const data = encodeFunctionData({
+    abi: virtualConditionalPositionsAbi,
+    functionName: "merge",
+    args: [BigInt(marketId), locked],
+  });
+  const hash = await sendIfPossible(ctx, VSET_CONTRACTS.positions, data, GAS.merge, `merge ${row.key}`);
+  if (!hash) {
+    // Dry run refused (free). Look again next run, but not forever.
+    if (nowSec > secOf(row.end_at) + 1200) {
+      row.redeemed = true;
+      await patchMarket(ctx.db, row.key, { redeemed: true, last_error: "untraded: merge was refused, left as is" });
+    }
+    return;
+  }
+  row.redeemed = true;
+  await patchMarket(ctx.db, row.key, { redeemed: true, last_error: `untraded: inventory merged ${hash}` });
+}
+
 async function proposeAndFinalize(ctx: Ctx, rows: MarketRow[], nowSec: number): Promise<void> {
   // Finalize first: it frees the bond sooner and never needs a price.
   for (const row of rows) {
@@ -474,21 +571,32 @@ async function proposeAndFinalize(ctx: Ctx, rows: MarketRow[], nowSec: number): 
       functionName: "finalize",
       args: [BigInt(row.market_id)],
     });
-    const hash = await send(ctx, VSET_CONTRACTS.oracle, data, GAS.finalize, `finalize ${row.key}`);
+    const hash = await sendIfPossible(ctx, VSET_CONTRACTS.oracle, data, GAS.finalize, `finalize ${row.key}`);
+    if (!hash) continue;
     row.finalize_tx = hash;
     await patchMarket(ctx.db, row.key, { finalize_tx: hash });
   }
   const ready = rows.filter(
     (row) =>
       !row.failed &&
+      !row.redeemed &&
       row.market_id !== null &&
       row.split_tx &&
       !row.propose_tx &&
       nowSec >= secOf(row.end_at) + PROPOSE_DELAY_SEC,
   );
   if (!ready.length) return;
-  const prices = await windowPrices(ready, nowSec);
+  // Markets nobody traded in need no result on chain: the maker takes its own collateral back (one cheap call)
+  // instead of paying for propose + finalize. Anything somebody holds goes through the normal result below.
+  const traded: MarketRow[] = [];
   for (const row of ready) {
+    if (row.market_id === null) continue;
+    if (await isUntraded(ctx, row.market_id)) await mergeUntraded(ctx, row, nowSec);
+    else traded.push(row);
+  }
+  if (!traded.length) return;
+  const prices = await windowPrices(traded, nowSec);
+  for (const row of traded) {
     if (row.market_id === null) continue;
     if (nowSec > secOf(row.end_at) + RESOLUTION_WINDOW_SEC - 300) {
       row.failed = true;
@@ -521,7 +629,8 @@ async function proposeAndFinalize(ctx: Ctx, rows: MarketRow[], nowSec: number): 
         BigInt(Math.floor(secOf(row.end_at))),
       ],
     });
-    const hash = await send(ctx, VSET_CONTRACTS.oracle, data, GAS.propose, `propose ${row.key}`);
+    const hash = await sendIfPossible(ctx, VSET_CONTRACTS.oracle, data, GAS.propose, `propose ${row.key}`);
+    if (!hash) continue;
     row.propose_tx = hash;
     await patchMarket(ctx.db, row.key, {
       propose_tx: hash,
@@ -577,7 +686,13 @@ async function payOut(ctx: Ctx, rows: MarketRow[], nowSec: number): Promise<void
         functionName: "redeemFor",
         args: [BigInt(marketId), account as Address],
       });
-      await send(ctx, VSET_CONTRACTS.positions, data, GAS.redeem, `redeem ${row.key} ${account.slice(0, 8)}`);
+      await sendIfPossible(
+        ctx,
+        VSET_CONTRACTS.positions,
+        data,
+        GAS.redeem,
+        `redeem ${row.key} ${account.slice(0, 8)}`,
+      );
     }
     row.redeem_sent_at = iso(nowSec);
     await patchMarket(ctx.db, row.key, { redeem_sent_at: row.redeem_sent_at });
@@ -617,6 +732,69 @@ async function indexFills(ctx: Ctx, rows: MarketRow[]): Promise<void> {
 
 // ---------------------------------------------------------------------------------------------------------------
 
+function maxMarketsPerHour(): number {
+  const value = Number(process.env["VSET_MAX_MARKETS_PER_HOUR"]);
+  return Number.isFinite(value) && value >= 1 ? Math.floor(value) : DEFAULT_MAX_MARKETS_PER_HOUR;
+}
+
+/** How many more markets may be created this hour (windows that started in the last hour or are still ahead). */
+async function createsLeftThisHour(db: SupabaseClient): Promise<number> {
+  const since = new Date(Date.now() - 3_600_000).toISOString();
+  const { count, error } = await db
+    .from("vset_markets")
+    .select("key", { count: "exact", head: true })
+    .not("create_tx", "is", null)
+    .gte("start_at", since);
+  if (error) throw dbError("hourly market count", error);
+  return Math.max(0, maxMarketsPerHour() - (count ?? 0));
+}
+
+/** True when several transactions reverted on chain recently: something is wrong, so stop spending until it clears. */
+async function breakerOpen(db: SupabaseClient): Promise<boolean> {
+  const since = new Date(Date.now() - BREAKER_MINUTES * 60_000).toISOString();
+  const { count, error } = await db
+    .from("vset_markets")
+    .select("key", { count: "exact", head: true })
+    .eq("failed", true)
+    .ilike("last_error", "%reverted (not retried)%")
+    .gte("updated_at", since);
+  if (error) throw dbError("revert count", error);
+  return (count ?? 0) >= BREAKER_REVERTS;
+}
+
+/** Work that is one short wait away from being finished, so this run should not end before it is. */
+function stillSettling(ctx: Ctx, rows: MarketRow[], nowSec: number): boolean {
+  return rows.some((row) => {
+    if (row.failed) return false;
+    if (row.create_tx && row.market_id === null) return true;
+    if (row.split_tx && !row.inventory_ready) return true;
+    if (row.market_id === null || row.split_tx || ctx.simBlocked.has(row.key)) return false;
+    if (!ctx.hot.has(hotKey(row.asset, row.minutes)) || nowSec > secOf(row.end_at) - 25) return false;
+    // Created, not stocked yet, and opening within a few seconds (or already open).
+    return secOf(row.open_at) - nowSec <= 8;
+  });
+}
+
+/**
+ * Waits for what this run just sent (Base confirms in about a second) and stocks each new market the moment it can
+ * be, so a market that was created now is ready to trade in the same run instead of one run later.
+ */
+async function settleAndStock(ctx: Ctx, rows: MarketRow[], canSend: boolean): Promise<void> {
+  const until = Date.now() + SETTLE_WAIT_MS;
+  while (stillSettling(ctx, rows, Math.floor(Date.now() / 1000)) && Date.now() < until) {
+    await new Promise((resolve) => setTimeout(resolve, SETTLE_POLL_MS));
+    await settleReceipts(ctx, rows);
+    if (!canSend) continue;
+    try {
+      await stockNew(ctx, rows, Math.floor(Date.now() / 1000));
+    } catch (error) {
+      if (!(error instanceof BudgetReached)) throw error;
+      ctx.report.notes.push("transaction budget reached while stocking; the rest continues next run");
+      return;
+    }
+  }
+}
+
 async function runTick(db: SupabaseClient, report: TickReport): Promise<void> {
   const nowSec = Math.floor(Date.now() / 1000);
   const pub = publicClient();
@@ -640,10 +818,12 @@ async function runTick(db: SupabaseClient, report: TickReport): Promise<void> {
   );
   const rows = (rowsResult.data ?? []) as MarketRow[];
 
-  const [nonce, fees, balance] = await Promise.all([
+  const [nonce, fees, balance, createsLeft, halted] = await Promise.all([
     pub.getTransactionCount({ address: account.address, blockTag: "pending" }),
     pub.estimateFeesPerGas(),
     pub.getBalance({ address: account.address }),
+    createsLeftThisHour(db),
+    breakerOpen(db),
   ]);
   // Prefer a tight Base fee so a low-balance keeper can still submit create/split.
   const tip = fees.maxPriorityFeePerGas && fees.maxPriorityFeePerGas > 0n ? fees.maxPriorityFeePerGas : 1_000_000n;
@@ -664,14 +844,19 @@ async function runTick(db: SupabaseClient, report: TickReport): Promise<void> {
     maxPriorityFeePerGas: tip < maxFeePerGas ? tip : maxFeePerGas / 2n,
     balance,
     sent: 0,
+    createsLeft,
+    halted,
+    simBlocked: new Set(),
     report,
     hot,
   };
 
   await settleReceipts(ctx, rows);
 
-  let stocked: MarketRow[] = [];
-  if (balance < MIN_KEEPER_ETH) {
+  const canSend = balance >= MIN_KEEPER_ETH && !halted;
+  if (halted) {
+    report.notes.push(`paused: ${BREAKER_REVERTS}+ transactions reverted in the last ${BREAKER_MINUTES} minutes — nothing is sent`);
+  } else if (balance < MIN_KEEPER_ETH) {
     // No transaction. An empty keeper must not revert on chain or take the site down.
     report.notes.push("keeper wallet has no ETH — trades stay on the instant ledger");
   } else {
@@ -687,9 +872,9 @@ async function runTick(db: SupabaseClient, report: TickReport): Promise<void> {
         report.notes.push("low ETH: prioritizing create/stock over setup and settlement");
       }
       await planWindows(ctx, rows, nowSec);
-      await reviveFailedCreates(ctx, rows, nowSec);
       await createMarkets(ctx, rows, nowSec);
-      stocked = await stockMarkets(ctx, rows, nowSec);
+      await stockNew(ctx, rows, Math.floor(Date.now() / 1000));
+      await topUp(ctx, rows, Math.floor(Date.now() / 1000));
     } catch (error) {
       if (!(error instanceof BudgetReached)) throw error;
       report.notes.push("transaction budget reached; the rest continues next run");
@@ -705,25 +890,7 @@ async function runTick(db: SupabaseClient, report: TickReport): Promise<void> {
     }
   }
 
-  // Wait briefly for what was just sent, then stock in the same tick once create receipts land.
-  const fresh = rows.filter((row) => row.create_tx && row.market_id === null);
-  if (fresh.length || stocked.length) {
-    await new Promise((resolve) => setTimeout(resolve, 3000));
-    await settleReceipts(ctx, rows);
-  }
-  if (balance >= MIN_KEEPER_ETH) {
-    try {
-      const more = await stockMarkets(ctx, rows, Math.floor(Date.now() / 1000));
-      if (more.length) {
-        await new Promise((resolve) => setTimeout(resolve, 3000));
-        await settleReceipts(ctx, rows);
-      }
-    } catch (error) {
-      if (!(error instanceof BudgetReached)) throw error;
-      report.notes.push("transaction budget reached while stocking; the rest continues next run");
-    }
-  }
-
+  await settleAndStock(ctx, rows, canSend);
   await indexFills(ctx, rows);
 }
 
