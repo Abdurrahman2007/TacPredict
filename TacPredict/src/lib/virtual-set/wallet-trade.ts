@@ -55,14 +55,24 @@ export type OnchainTradeInput = {
 
 export type OnchainTradeResult =
   | { ok: true; hash: Hex; side: "buy" | "sell"; shares: number; usdc: number; priceCents: number }
-  | { ok: false; message: string };
+  | { ok: false; message: string; ledger?: boolean };
 
 const EXCHANGE = VIRTUAL_SET_ADDRESSES.exchange as Address;
 const POSITIONS = VIRTUAL_SET_ADDRESSES.positions as Address;
 const USDC = VIRTUAL_SET_ADDRESSES.usdc as Address;
 const ONE = 1_000_000;
 
-const fail = (message: string): OnchainTradeResult => ({ ok: false, message });
+const fail = (message: string, ledger = false): OnchainTradeResult => ({ ok: false, message, ledger });
+
+const LEDGER_REASONS = new Set([
+  "no_market",
+  "not_created",
+  "not_ready",
+  "market_failed",
+  "unavailable",
+  "no_liquidity",
+  "gas",
+]);
 
 export async function executeOnchainTrade(input: OnchainTradeInput): Promise<OnchainTradeResult> {
   const say = input.onStatus ?? (() => undefined);
@@ -85,7 +95,7 @@ export async function executeOnchainTrade(input: OnchainTradeInput): Promise<Onc
 
     const sponsored = gasSponsorshipAvailable();
     if (!sponsored && (await pub.getBalance({ address: account })) < MIN_GAS_WEI)
-      return fail("Add a little ETH on Base for the network fee (about $0.01)");
+      return fail("LEDGER_ONLY", true);
     if (sponsored) say("Gas sponsored — you won’t pay the network fee");
 
     const spend = input.side === "buy" ? toAtomic(input.amount ?? "") : null;
@@ -150,7 +160,7 @@ export async function executeOnchainTrade(input: OnchainTradeInput): Promise<Onc
         ...(input.side === "buy" ? { usdc: (spend ?? 0n).toString() } : { shares: (input.sharesAtomic ?? 0n).toString() }),
       },
     });
-    if (!quoted.ok) return fail(reasonText(quoted.reason));
+    if (!quoted.ok) return fail(reasonText(quoted.reason), LEDGER_REASONS.has(quoted.reason));
     const quote = quoted.quote;
     const order = quote.order;
 
@@ -227,7 +237,9 @@ export async function executeOnchainTrade(input: OnchainTradeInput): Promise<Onc
       priceCents: Math.round(quote.pricePpm / 10_000),
     };
   } catch (error) {
-    return fail(errorText(error));
+    const message = errorText(error);
+    const ledger = message === "LEDGER_ONLY" || /not enough eth|network fee|out of gas/i.test(message);
+    return fail(message, ledger);
   }
 }
 
@@ -247,7 +259,7 @@ export async function sendCheckIn(input: Pick<OnchainTradeInput, "provider" | "a
     if ((await pub.getChainId()) !== base.id) return { ok: false as const, message: "Switch your wallet to the Base network" };
     const sponsored = gasSponsorshipAvailable();
     if (!sponsored && (await pub.getBalance({ address: account })) < MIN_GAS_WEI)
-      return { ok: false as const, message: "Add a little ETH on Base for the network fee (about $0.01)" };
+      return { ok: false as const, message: "LEDGER_ONLY", ledger: true };
     await pub.simulateContract({
       account,
       address: USDC,
@@ -269,6 +281,8 @@ export async function sendCheckIn(input: Pick<OnchainTradeInput, "provider" | "a
     if (receipt.status !== "success") return { ok: false as const, message: "Check-in did not go through — try again" };
     return { ok: true as const, hash };
   } catch (error) {
-    return { ok: false as const, message: errorText(error) };
+    const message = errorText(error);
+    const ledger = message === "LEDGER_ONLY" || /not enough eth|network fee|out of gas/i.test(message);
+    return { ok: false as const, message, ledger };
   }
 }

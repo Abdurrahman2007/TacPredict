@@ -53,7 +53,7 @@ export function PaperAmountCard({
     () => ledger.positions.filter((p) => p.marketId === market.id),
     [ledger.positions, market.id],
   );
-  const sideOnOutcome = (label: string) => (/^up$/i.test(label) ? "Up" : "Down");
+  const sideOnOutcome = (label: string) => (/^(up|yes)$/i.test(label) ? "Up" : "Down");
 
   function liveCentsFor(side: "Up" | "Down") {
     return (
@@ -158,6 +158,23 @@ export function PaperAmountCard({
       setNotice(code === 4001 ? "Cancelled in your wallet" : "Could not confirm — try again");
     }
     setBusy(false);
+  }
+
+  function buyOnLedger(side: "Up" | "Down") {
+    const res = ledger.buy({
+      marketId: market.id,
+      title: market.title,
+      side,
+      usdc,
+      priceCents: priceCents ?? 0,
+    });
+    if (res.ok) {
+      setNotice(`Bought ${shares.toFixed(2)} ${side} · to win $${toWin.toFixed(2)}`);
+      setAmount("");
+      setMode("sell");
+    } else {
+      setNotice(res.message);
+    }
   }
 
   async function submitBuy() {

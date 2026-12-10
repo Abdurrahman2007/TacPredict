@@ -3,6 +3,7 @@ import "@/styles/market-cards.css";
 import { Link } from "@tanstack/react-router";
 import type { Market } from "@/domain/markets/types";
 import { CoinGeckoChart } from "@/components/updown/coingecko-chart";
+import { OutcomeRow } from "@/components/outcome-row";
 import { useNow } from "@/lib/updown/use-clock";
 import {
   ASSETS,
@@ -232,6 +233,89 @@ function AssetCard({
           <span>{settlement.tier === "unavailable" ? "Charts only" : "Live"}</span>
         )}
       </div>
+    </article>
+  );
+}
+
+function windowEndLabel(endMs: number) {
+  const text = new Intl.DateTimeFormat("en-US", {
+    month: "short",
+    day: "numeric",
+    hour: "numeric",
+    minute: "2-digit",
+    timeZone: "UTC",
+  }).format(new Date(endMs));
+  return text.replace(",", " ·");
+}
+
+/** World-style Yes/No card for the rolling UTC day. Yes = finishes higher. */
+function DayCard({ asset, nowMs }: { asset: UpDownAsset; nowMs: number }) {
+  const info = ASSETS[asset];
+  const minutes = DAY_DURATION;
+  const start = windowStartFor(nowMs, minutes);
+  const w = makeWindow(start, minutes);
+  const live = useLivePrice(asset, true);
+  const pw = usePriceWindow(asset, w, nowMs, true);
+  const windowKey = `${asset}-${minutes}-${w.start}`;
+  const spot = useSticky(pw.series.at(-1)?.price ?? live.price ?? null, windowKey);
+  const beat = useSticky(
+    pw.boundary ?? pw.series.find((p) => p.time >= w.start)?.price ?? null,
+    windowKey,
+  );
+  const remainingSec = Math.max(0, (w.end - nowMs) / 1000);
+  const odds = useSticky(spotShareOdds(spot, beat, minutes, remainingSec), windowKey);
+  const ledger = usePaperLedger();
+  const marketId = `reference-${asset}-${w.start}-${minutes}`;
+  const vol = paperVolumeFor(marketId, ledger.trades);
+  const yes = odds?.up ?? 0;
+  const no = odds?.down ?? 0;
+  const known = Boolean(odds);
+
+  useEffect(() => {
+    if (beat != null) rememberPaperOpen(asset, minutes, w.start, beat);
+  }, [asset, minutes, w.start, beat]);
+
+  const row = (label: "Yes" | "No", probability: number, index: number, side: "up" | "down") => (
+    <Link
+      to="/up-down/$asset"
+      params={{ asset: slugOf(asset) }}
+      search={{ d: minutes, side }}
+      className="tp-card-outcome ios-press"
+      aria-label={`${info.short} ${label} ${known ? `${Math.round(probability)} percent` : ""}`}
+    >
+      <img
+        src={cryptoLogoUrl(info.logo)}
+        alt=""
+        className="size-8 shrink-0 rounded-full"
+      />
+      <OutcomeRow
+        outcome={{
+          id: label.toLowerCase(),
+          label,
+          probability,
+          probabilityKnown: known,
+        }}
+        index={index}
+      />
+    </Link>
+  );
+
+  return (
+    <article className="ud-home-card tp-market-card tp-card" aria-label={`${info.name} 24 hour Yes or No`}>
+      <div className="tp-card-meta">
+        <span>
+          {info.name} · 24h
+        </span>
+        <time dateTime={new Date(w.end).toISOString()}>{windowEndLabel(w.end)}</time>
+      </div>
+      <div className="tp-card-outcomes">
+        {row("Yes", yes, 0, "up")}
+        {row("No", no, 1, "down")}
+      </div>
+      <footer className="tp-card-footer">
+        <span>Virtual USDC</span>
+        <span>{formatLiq(vol)} Vol</span>
+      </footer>
     </article>
   );
 }

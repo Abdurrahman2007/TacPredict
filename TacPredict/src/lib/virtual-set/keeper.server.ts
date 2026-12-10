@@ -622,7 +622,8 @@ async function runTick(db: SupabaseClient, report: TickReport): Promise<void> {
 
   let stocked: MarketRow[] = [];
   if (balance < MIN_KEEPER_ETH) {
-    report.errors.push("keeper wallet is out of ETH for gas");
+    // No transaction. An empty keeper must not revert on chain or take the site down.
+    report.notes.push("keeper wallet has no ETH — trades stay on the instant ledger");
   } else {
     try {
       // When ETH is tight, skip approvals/bond housekeeping and spend gas on create/stock only.

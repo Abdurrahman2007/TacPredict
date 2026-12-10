@@ -1,5 +1,5 @@
-/** Canonical TacPredict mark — InShot logo raster; versioned so old caches cannot win. */
-export const BRAND_VERSION = "logo-20261210a";
+/** Canonical TacPredict mark — tight raster, versioned so old caches cannot win. */
+export const BRAND_VERSION = "logo-20261210b";
 export const BRAND_LOGO_URL = `/brand/tacpredict-logo.png?v=${BRAND_VERSION}`;
 export const BRAND_LOGO_ABSOLUTE_URL = `https://tacpredict.fun${BRAND_LOGO_URL}`;
 export const BRAND_SOCIAL_URL = `https://tacpredict.fun/brand/social-logo-v2.png?v=${BRAND_VERSION}`;

@@ -78,17 +78,9 @@ export async function sponsoredWriteContract(input: {
     }
   }
 
-  // Avoid self-pay attempts that will revert with dust ETH (burns nonce / confuses wallets).
-  try {
-    const bal = (await input.public.getBalance({ address: from })) as bigint;
-    if (bal < 8_000_000_000_000n) {
-      throw new Error(
-        "Add a little ETH on Base (~$0.05+) for gas, or use a wallet that supports sponsored gas",
-      );
-    }
-  } catch (error) {
-    if (error instanceof Error && /Add a little ETH/i.test(error.message)) throw error;
-  }
+  const balance = (await input.public.getBalance?.({ address: from }).catch(() => 0n)) ?? 0n;
+  // Do not open a wallet popup that will revert. An empty user wallet must not show "failed".
+  if (balance < 1_000_000_000_000n) throw new Error("LEDGER_ONLY");
 
   input.onStatus?.("Confirm in your wallet…");
   return input.wallet.writeContract({

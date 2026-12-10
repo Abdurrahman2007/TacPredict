@@ -34,7 +34,7 @@ function ShellContent({ children }: { children: ReactNode }) {
             aria-label="TacPredict home"
           >
             <span className="hd-logo">
-              <BrandMark className="size-14 sm:size-[3.75rem]" />
+              <BrandMark className="size-9" />
             </span>
             <span className="flex min-w-0 flex-col leading-none">
               <span className="app-header-name hd-name text-[18px] font-semibold tracking-tight sm:text-[20px]">

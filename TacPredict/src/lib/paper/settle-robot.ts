@@ -100,7 +100,7 @@ export function settleClosedPaperWindow(
   return ok;
 }
 
-/** One tick: remember live opens + settle the previous slot for each short duration. */
+/** One tick: remember live short-window opens + settle the previous slot, including the UTC day. */
 export function runPaperSettleTick(getPrice: (asset: UpDownAsset) => number | null, nowMs = Date.now()) {
   let settled = 0;
   for (const asset of ASSET_KEYS as UpDownAsset[]) {
@@ -108,7 +108,8 @@ export function runPaperSettleTick(getPrice: (asset: UpDownAsset) => number | nu
     if (price == null) continue;
     for (const minutes of SETTLE_DURATIONS) {
       const liveStart = windowStartFor(nowMs, minutes);
-      rememberPaperOpen(asset, minutes, liveStart, price);
+      // Day markets record the real window open from the card, not whatever the spot is mid-day.
+      if (minutes !== DAY_DURATION) rememberPaperOpen(asset, minutes, liveStart, price);
       const prevStart = liveStart - minutes * 60_000;
       if (settleClosedPaperWindow(asset, minutes, prevStart, price)) settled++;
     }

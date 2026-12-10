@@ -439,8 +439,11 @@ html body .hd-v2::after {
   position: relative;
   z-index: 1;
   border-radius: 16px;
-  background: #0a1f8f;
-  box-shadow: 0 0 0 1px #7ec8ff33;
+  background: transparent;
+}
+.hd-logo .brand-object-mark img {
+  object-fit: contain;
+  mix-blend-mode: screen;
 }
 .hd-name {
   background: linear-gradient(90deg, #fff, #cdd8ff);
