@@ -29,7 +29,6 @@ import { paperVolumeFor, usePaperLedger } from "@/lib/paper/ledger";
 import { assetSettlementPolicy } from "@/lib/virtual/oracle-policy";
 import { rememberPaperOpen, runPaperSettleTick } from "@/lib/paper/settle-robot";
 import { useSticky } from "@/lib/ui/use-sticky";
-import { OutcomeRow } from "@/components/outcome-row";
 
 /** Paper settlement tick — settles closed windows (incl. rolling 24h) while Home is mounted. */
 function PaperSettleRobot() {

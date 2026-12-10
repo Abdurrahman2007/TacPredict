@@ -18,7 +18,6 @@ export function preferredWallet(): (options: WalletFactoryOptions) => Wallet {
     const base = coinbaseWallet({
       appName: options.appName || "TacPredict",
       ...(options.appIcon ? { appIcon: options.appIcon } : {}),
-      preference: "all",
     });
     return {
       ...base,
