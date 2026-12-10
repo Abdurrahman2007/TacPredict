@@ -4,7 +4,6 @@
  * prepares its markets (and spends nothing for pages nobody is on).
  */
 import { marketByKey, markHot, vdb } from "./db.server";
-import { keeperTick } from "./keeper.server";
 import { vsetServerConfigured } from "./onchain.server";
 import { isVsetPair, marketKey, parseMarketKey, quoteBlocker, type VsetAsset } from "./schedule.mjs";
 
@@ -22,37 +21,6 @@ export type OnchainWindow = {
 };
 
 export const onchainEnabled = () => process.env["VSET_TRADING_ENABLED"] === "1" && vsetServerConfigured();
-
-let lastNudge = 0;
-let nudgeInFlight: Promise<void> | null = null;
-
-function runKeeper(): Promise<void> {
-  if (nudgeInFlight) return nudgeInFlight;
-  lastNudge = Date.now();
-  nudgeInFlight = keeperTick()
-    .then((report) => {
-      if (report.errors.length || report.skipped)
-        console.error(
-          JSON.stringify({
-            job: "vset-keeper-nudge",
-            skipped: report.skipped ?? null,
-            errors: report.errors.slice(0, 3),
-            actions: report.actions.length,
-            ms: report.ms,
-          }),
-        );
-    })
-    .catch((error) => {
-      console.error(
-        "vset-keeper-nudge failed: " +
-          String((error && (error.message || error)) || "error").slice(0, 200),
-      );
-    })
-    .then(() => {
-      nudgeInFlight = null;
-    });
-  return nudgeInFlight;
-}
 
 export async function onchainWindow(input: {
   asset: VsetAsset;
@@ -79,48 +47,9 @@ export async function onchainWindow(input: {
   const endSec = input.start / 1000 + input.minutes * 60;
   if (nowSec >= endSec) return { ...off, enabled: true, supported: true, reason: "ended", key };
 
-  let row = await marketByKey(db, key);
-  let blocker = quoteBlocker(row, nowSec);
-  const needsWork =
-    blocker === "no_market" ||
-    blocker === "not_created" ||
-    blocker === "not_ready" ||
-    blocker === "not_open";
-  const soon = input.start / 1000 <= nowSec + input.minutes * 60;
-
-  if (needsWork && soon) {
-    if (input.awaitKeeper) {
-      // User-driven prepare: keep nudging until create/stock lands or the request budget is used.
-      const deadline = Date.now() + 22_000;
-      while (Date.now() < deadline) {
-        const slice = Math.min(5_000, Math.max(500, deadline - Date.now()));
-        await Promise.race([
-          runKeeper(),
-          new Promise<void>((resolve) => setTimeout(resolve, slice)),
-        ]);
-        row = await marketByKey(db, key);
-        blocker = quoteBlocker(row, Math.floor(Date.now() / 1000));
-        const stillNeeds =
-          blocker === "no_market" ||
-          blocker === "not_created" ||
-          blocker === "not_ready";
-        // not_open means the market exists — waiting longer won't open it early.
-        if (!stillNeeds) break;
-        await new Promise<void>((resolve) => setTimeout(resolve, 700));
-      }
-    } else if (Date.now() - lastNudge >= 1_500 || nudgeInFlight) {
-      // Soft poll: kick the keeper but do not hold every 2s refetch for many seconds.
-      void runKeeper();
-      if (nudgeInFlight) {
-        await Promise.race([
-          nudgeInFlight,
-          new Promise<void>((resolve) => setTimeout(resolve, 1_200)),
-        ]);
-        row = await marketByKey(db, key);
-        blocker = quoteBlocker(row, Math.floor(Date.now() / 1000));
-      }
-    }
-  }
+  const row = await marketByKey(db, key);
+  const blocker = quoteBlocker(row, nowSec);
+  // Page views must not broadcast. A prepare loop here was resubmitting failed keeper txs until ETH hit 0.
 
   // The price to beat is fetched at quote time, so a missing strike alone does not hold the window back.
   const ready = blocker === null || blocker === "no_strike";

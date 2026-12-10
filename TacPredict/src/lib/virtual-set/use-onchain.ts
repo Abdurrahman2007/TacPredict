@@ -92,7 +92,7 @@ export function useOnchainWindow(id: string | null) {
       getOnchainWindow({ data: { asset: target!.asset, minutes: target!.minutes, start: target!.startMs } }),
     enabled: enabled && target !== null,
     // Poll faster while the market is still being created/stocked so "Preparing…" clears quickly.
-    refetchInterval: (q) => (q.state.data?.ready === true ? 8_000 : 2_000),
+    refetchInterval: 60_000,
     staleTime: 1_000,
     placeholderData: keepPreviousData,
   });

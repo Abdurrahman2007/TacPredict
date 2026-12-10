@@ -17,6 +17,10 @@ export default defineConfig({
     server: { entry: "server" },
   },
   vite: {
+    define: {
+      "process.env": {},
+      global: "globalThis",
+    },
     plugins: [{
       name: "tacpredict-wallet-browser-builtins",
       enforce: "pre" as const,

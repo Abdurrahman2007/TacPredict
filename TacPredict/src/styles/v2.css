@@ -438,12 +438,9 @@ html body .hd-v2::after {
 .hd-logo .brand-object-mark {
   position: relative;
   z-index: 1;
-  border-radius: 0;
-  background: transparent;
-  transition: transform 0.3s cubic-bezier(0.32, 0.72, 0, 1);
-}
-.hd-brand:active .brand-object-mark {
-  transform: scale(0.94);
+  border-radius: 16px;
+  background: #0a1f8f;
+  box-shadow: 0 0 0 1px #7ec8ff33;
 }
 .hd-name {
   background: linear-gradient(90deg, #fff, #cdd8ff);
@@ -626,7 +623,7 @@ html body .ft-links a:active {
   }
 }
 .ud-line-glow {
-  filter: drop-shadow(0 0 4px #3b6cff88);
+  filter: none;
 }
 .ud-live-zone {
   animation: tp-fade 0.5s ease both;

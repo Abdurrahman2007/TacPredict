@@ -768,12 +768,12 @@
 .home-feed-tabs > a:focus-visible { outline: 2px solid var(--primary); outline-offset: 3px; }
 
 /* Shared background-free logo artwork. */
-.brand-object-mark { overflow: visible; border-radius: 0; background: transparent; }
-.brand-object-mark img { object-fit: contain; filter: none; }
+.brand-object-mark { overflow: hidden; border-radius: 14px; background: #0a1f8f; }
+.brand-object-mark img { object-fit: cover; object-position: center; filter: none; }
 @media(max-width:639px) {
-  .app-header-brand { gap: 7px; }
-  .app-header-brand .brand-object-mark { width: 35px; height: 39px; }
-  .app-header-name { font-size: 16px; white-space: nowrap; }
+  .app-header-brand { gap: 10px; }
+  .app-header-brand .brand-object-mark { width: 52px; height: 52px; }
+  .app-header-name { font-size: 17px; white-space: nowrap; }
   .app-header-actions { gap: 8px; }
   .app-header-actions .header-reward { width: 36px; height: 36px; }
   .app-header-actions .app-account-button { max-width: 116px; height: 40px; gap: 6px; padding: 0 9px; }
@@ -781,8 +781,8 @@
 }
 @media(max-width:359px) {
   .app-header > div { gap: 8px; }
-  .app-header-name { font-size: 14px; }
-  .app-header-brand .brand-object-mark { width: 30px; height: 35px; }
+  .app-header-name { font-size: 15px; }
+  .app-header-brand .brand-object-mark { width: 48px; height: 48px; }
   .app-header-actions .app-account-button { max-width: 100px; }
   .app-header-actions .header-reward { width: 32px; height: 32px; }
   .home-feed-tabs > a { font-size: 13px; }

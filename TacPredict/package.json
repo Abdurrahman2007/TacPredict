@@ -21,6 +21,12 @@
   },
   "dependencies": {
     "@coinbase/wallet-sdk": "^4.4.0",
+    "@dynamic-labs-sdk/client": "^1.52.1",
+    "@dynamic-labs-sdk/evm": "^1.52.1",
+    "@dynamic-labs-sdk/react-hooks": "^1.52.1",
+    "@dynamic-labs/ethereum": "^5.17.0",
+    "@dynamic-labs/sdk-react-core": "^5.17.0",
+    "@dynamic-labs/wagmi-connector": "^5.17.0",
     "@farcaster/auth-client": "^0.7.1",
     "@farcaster/miniapp-sdk": "^0.3.0",
     "@farcaster/miniapp-wagmi-connector": "^2.0.0",

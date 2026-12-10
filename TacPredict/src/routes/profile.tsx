@@ -118,9 +118,14 @@ function PortfolioPage() {
       </header>
 
       <section className="pf-pro-hero" aria-label="Portfolio value">
-        <p className="pf-pro-label">Total value</p>
-        <h1 className="pf-pro-equity">{money(equity, hidden)}</h1>
-        <p className={`pf-pro-pnl ${pnlTone}`}>{signedMoney(realized, hidden)}</p>
+        <div>
+          <p className="pf-pro-label">Virtual USDC</p>
+          <h1 className="pf-pro-equity">{money(equity, hidden)}</h1>
+        </div>
+        <p className={`pf-pro-pnl ${pnlTone}`}>
+          <span>Realized</span>
+          {signedMoney(realized, hidden)}
+        </p>
       </section>
 
       <section className="pf-pro-metrics pf-pro-metrics-4" aria-label="Portfolio summary">
@@ -190,8 +195,8 @@ function PortfolioPage() {
         {tab === "positions" ? (
           openCount === 0 ? (
             <div className="pf-pro-empty">
-              <b>0</b>
-              <Link to="/up-down">Start trading</Link>
+              <b>No open positions</b>
+              <Link to="/up-down">Trade a live market</Link>
             </div>
           ) : (
             <ul className="pf-pro-list">
@@ -228,7 +233,7 @@ function PortfolioPage() {
           )
         ) : ledger.trades.length === 0 || disconnected ? (
           <div className="pf-pro-empty">
-            <b>0</b>
+            <b>No fills yet</b>
           </div>
         ) : (
           <ul className="pf-pro-list">

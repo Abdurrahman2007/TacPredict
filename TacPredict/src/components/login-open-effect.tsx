@@ -1,10 +1,10 @@
-import { useConnectModal } from "@rainbow-me/rainbowkit";
 import { useEffect, type MutableRefObject } from "react";
+import { useLoginDialog } from "@/components/login-dialog";
 import { safeAuthNext, type AuthNext } from "@/lib/auth-config";
 
 type Next = AuthNext;
 
-/** Client-only: opens RainbowKit connect modal for useLoginDialog(). */
+/** Client-only: opens Dynamic auth dialog for useLoginDialog(). */
 export function LoginOpenEffect({
   pendingNext,
   clearPending,
@@ -14,19 +14,19 @@ export function LoginOpenEffect({
   clearPending: () => void;
   openRef: MutableRefObject<(next?: Next) => void>;
 }) {
-  const { openConnectModal } = useConnectModal();
+  const openAuth = useLoginDialog();
 
   openRef.current = (target: Next = "/") => {
     sessionStorage.setItem("tac-auth-next", safeAuthNext(target));
-    openConnectModal?.();
+    openAuth(safeAuthNext(target));
   };
 
   useEffect(() => {
-    if (!pendingNext || !openConnectModal) return;
+    if (!pendingNext) return;
     sessionStorage.setItem("tac-auth-next", safeAuthNext(pendingNext));
-    openConnectModal();
+    openAuth(safeAuthNext(pendingNext));
     clearPending();
-  }, [pendingNext, openConnectModal, clearPending]);
+  }, [pendingNext, openAuth, clearPending]);
 
   return null;
 }

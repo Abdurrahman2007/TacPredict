@@ -1,0 +1,75 @@
+/* Dynamic-feel auth motion */
+@keyframes tac-auth-in {
+  from {
+    opacity: 0;
+    transform: translateY(10px) scale(0.985);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+@keyframes tac-auth-fade {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+@keyframes tac-auth-shimmer {
+  0% {
+    background-position: 0% 50%;
+  }
+  100% {
+    background-position: 100% 50%;
+  }
+}
+
+.auth-panel {
+  animation: tac-auth-in 320ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+.auth-panel .auth-section {
+  animation: tac-auth-fade 280ms ease both;
+}
+.auth-panel .auth-wallet-btn {
+  transition:
+    transform 140ms ease,
+    background 160ms ease,
+    border-color 160ms ease,
+    box-shadow 180ms ease;
+}
+.auth-panel .auth-wallet-btn:hover:not(:disabled) {
+  transform: translateY(-1px);
+  border-color: rgba(255, 255, 255, 0.28);
+  box-shadow: 0 10px 24px -16px rgba(94, 234, 154, 0.55);
+}
+.auth-panel .auth-wallet-btn:active:not(:disabled) {
+  transform: scale(0.985);
+}
+.auth-panel .auth-primary {
+  transition:
+    transform 140ms ease,
+    filter 160ms ease;
+}
+.auth-panel .auth-primary:hover:not(:disabled) {
+  filter: brightness(1.05);
+}
+.auth-panel .auth-primary:active:not(:disabled) {
+  transform: scale(0.98);
+}
+.auth-panel .auth-mode-pill {
+  transition:
+    background 180ms ease,
+    color 180ms ease,
+    transform 140ms ease;
+}
+.auth-gate-banner {
+  animation: tac-auth-in 280ms ease both;
+  border: 1px solid rgba(94, 234, 154, 0.35);
+  background: linear-gradient(120deg, rgba(94, 234, 154, 0.14), rgba(56, 189, 248, 0.1));
+  background-size: 180% 180%;
+  animation:
+    tac-auth-in 280ms ease both,
+    tac-auth-shimmer 4s linear infinite;
+}

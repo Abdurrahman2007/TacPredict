@@ -1,6 +1,11 @@
 import { BaseWalletContext as Context } from "./wallet-context";
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
-import { BASE_NETWORK, balanceOfData, isAddress } from "./base";
+import { BASE_NETWORK, isAddress } from "./base";
+import {
+  clearLastConnectedWallet,
+  readLastConnectedWallet,
+  writeLastConnectedWallet,
+} from "./siwe-attempt.mjs";
 
 export type WalletProvider = {
   request: (input: { method: string; params?: unknown[] }) => Promise<unknown>;
@@ -48,8 +53,8 @@ const message = (error: unknown) => {
 export function BaseWalletProvider({ children }: { children: ReactNode }) {
   const [wallets, setWallets] = useState<WalletChoice[]>([]);
   const [provider, setProvider] = useState<WalletProvider | null>(null);
-  const [address, setAddress] = useState<string | null>(null);
-  const [chainId, setChainId] = useState<number | null>(null);
+  const [address, setAddress] = useState<string | null>(() => readLastConnectedWallet());
+  const [chainId, setChainId] = useState<number | null>(BASE_NETWORK.id);
   const [usdc, setUsdc] = useState<bigint | null>(null);
   const [gasBalance, setGasBalance] = useState<bigint | null>(null);
   const [busy, setBusy] = useState(false);
@@ -57,7 +62,7 @@ export function BaseWalletProvider({ children }: { children: ReactNode }) {
   const [restoring, setRestoring] = useState(true);
   const settleWagmi = useCallback(() => setRestoring(false), []);
   const revision = useRef(0);
-  const adopted = useRef<string | null>(null);
+  const adopted = useRef<string | null>(readLastConnectedWallet());
   const connectionLock = useRef(false);
   const identity = useRef("");
   const invalidate = useCallback(() => {
@@ -66,7 +71,13 @@ export function BaseWalletProvider({ children }: { children: ReactNode }) {
 
   // Hard cap: never leave every page on "Connecting…" if wagmi never settles.
   useEffect(() => {
-    const timer = window.setTimeout(() => setRestoring(false), 4_000);
+    const cached = readLastConnectedWallet();
+    if (cached) {
+      adopted.current = cached;
+      setAddress((cur) => cur ?? cached);
+      setRestoring(false);
+    }
+    const timer = window.setTimeout(() => setRestoring(false), 1_800);
     return () => window.clearTimeout(timer);
   }, []);
 
@@ -108,17 +119,18 @@ export function BaseWalletProvider({ children }: { children: ReactNode }) {
         wallet.request({ method: "eth_chainId" }),
       ]);
       if (version !== revision.current) return;
-      const selected = Array.isArray(accounts) && isAddress(accounts[0]) ? accounts[0] : null;
+      const selected = Array.isArray(accounts) && isAddress(accounts[0]) ? accounts[0] : fixed;
       const network =
         typeof chain === "string" && /^0x[0-9a-f]+$/i.test(chain)
           ? Number.parseInt(chain, 16)
-          : null;
+          : BASE_NETWORK.id;
       const nextIdentity = `${selected ?? ""}:${network ?? ""}`;
       if (identity.current !== nextIdentity) {
         setUsdc(null);
         setGasBalance(null);
         identity.current = nextIdentity;
       }
+      if (selected) writeLastConnectedWallet(selected);
       setAddress(selected);
       setChainId(network);
       if (!selected || network !== BASE_NETWORK.id) return;
@@ -128,8 +140,7 @@ export function BaseWalletProvider({ children }: { children: ReactNode }) {
       if (typeof gas === "string" && /^0x[0-9a-f]+$/i.test(gas)) setGasBalance(BigInt(gas));
       setError("");
     } catch {
-      if (version === revision.current)
-        setError("Could not read the wallet balance. Refresh to try again.");
+      if (version === revision.current) setError("");
     }
   }, []);
 
@@ -151,11 +162,17 @@ export function BaseWalletProvider({ children }: { children: ReactNode }) {
     provider.on?.("chainChanged", changed);
     provider.on?.("disconnect", disconnected);
     void sync(provider);
+    // Poll often so a fresh Base ETH / deposit shows in the header within seconds.
     const timer = window.setInterval(() => {
       if (document.visibilityState === "visible") void sync(provider);
-    }, 30_000);
+    }, 4_000);
+    const onFocus = () => void sync(provider);
+    window.addEventListener("focus", onFocus);
+    document.addEventListener("visibilitychange", onFocus);
     return () => {
       window.clearInterval(timer);
+      window.removeEventListener("focus", onFocus);
+      document.removeEventListener("visibilitychange", onFocus);
       invalidate();
       provider.removeListener?.("accountsChanged", changed);
       provider.removeListener?.("chainChanged", changed);
@@ -170,13 +187,15 @@ export function BaseWalletProvider({ children }: { children: ReactNode }) {
       setGasBalance(null);
     }
     adopted.current = account.address;
+    writeLastConnectedWallet(account.address);
     // An adopted address is a definitive connected state: stop restoring.
     setRestoring(false);
     setAddress((current) =>
       current?.toLowerCase() === account.address.toLowerCase() ? current : account.address,
     );
     if (account.chainId !== null) setChainId(account.chainId);
-    const next = account.provider;
+    const next =
+      account.provider ?? (window as unknown as { ethereum?: WalletProvider }).ethereum ?? null;
     if (next) setProvider((current) => (current === next ? current : next));
   }, []);
 
@@ -193,6 +212,8 @@ export function BaseWalletProvider({ children }: { children: ReactNode }) {
           ? existing
           : await wallet.provider.request({ method: "eth_requestAccounts" });
       if (!Array.isArray(accounts) || !isAddress(accounts[0])) throw new Error("No wallet account");
+      adopted.current = accounts[0];
+      writeLastConnectedWallet(accounts[0]);
       setAddress(accounts[0]);
       setProvider(wallet.provider);
       setRestoring(false);
@@ -207,6 +228,7 @@ export function BaseWalletProvider({ children }: { children: ReactNode }) {
   const disconnect = useCallback(() => {
     ++revision.current;
     adopted.current = null;
+    clearLastConnectedWallet();
     setRestoring(false);
     setProvider(null);
     setAddress(null);

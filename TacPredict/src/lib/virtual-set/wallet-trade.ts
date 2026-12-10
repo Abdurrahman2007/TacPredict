@@ -131,7 +131,11 @@ export async function executeOnchainTrade(input: OnchainTradeInput): Promise<Onc
               },
       });
       say("Confirming approval on Base…");
-      const receipt = await pub.waitForTransactionReceipt({ hash: approval, timeout: 60_000 });
+      const receipt = await pub.waitForTransactionReceipt({
+        hash: approval,
+        timeout: 25_000,
+        pollingInterval: 400,
+      });
       if (receipt.status !== "success") return fail("The approval did not go through — try again");
     }
 
@@ -201,7 +205,11 @@ export async function executeOnchainTrade(input: OnchainTradeInput): Promise<Onc
       },
     });
     say("Confirming on Base…");
-    const receipt = await pub.waitForTransactionReceipt({ hash, timeout: 60_000 });
+    const receipt = await pub.waitForTransactionReceipt({
+      hash,
+      timeout: 25_000,
+      pollingInterval: 400,
+    });
     if (receipt.status !== "success") return fail("The trade did not go through — try again");
 
     // 5. Let the server record the fill from the receipt so the position shows at once.
@@ -253,7 +261,11 @@ export async function sendCheckIn(input: Pick<OnchainTradeInput, "provider" | "a
       chain: base,
       request: { address: USDC, abi: virtualUsdcAbi as Abi, functionName: "checkIn" },
     });
-    const receipt = await pub.waitForTransactionReceipt({ hash, timeout: 60_000 });
+    const receipt = await pub.waitForTransactionReceipt({
+      hash,
+      timeout: 25_000,
+      pollingInterval: 400,
+    });
     if (receipt.status !== "success") return { ok: false as const, message: "Check-in did not go through — try again" };
     return { ok: true as const, hash };
   } catch (error) {

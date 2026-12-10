@@ -78,6 +78,18 @@ export async function sponsoredWriteContract(input: {
     }
   }
 
+  // Avoid self-pay attempts that will revert with dust ETH (burns nonce / confuses wallets).
+  try {
+    const bal = (await input.public.getBalance({ address: from })) as bigint;
+    if (bal < 8_000_000_000_000n) {
+      throw new Error(
+        "Add a little ETH on Base (~$0.05+) for gas, or use a wallet that supports sponsored gas",
+      );
+    }
+  } catch (error) {
+    if (error instanceof Error && /Add a little ETH/i.test(error.message)) throw error;
+  }
+
   input.onStatus?.("Confirm in your wallet…");
   return input.wallet.writeContract({
     chain: input.chain,
@@ -99,7 +111,7 @@ async function waitForSponsoredHash(
   callsId: string,
 ): Promise<Hex | null> {
   const started = Date.now();
-  while (Date.now() - started < 90_000) {
+  while (Date.now() - started < 45_000) {
     try {
       const status = (await wallet.request({
         method: "wallet_getCallsStatus",
@@ -122,15 +134,19 @@ async function waitForSponsoredHash(
         code === "REVERTED";
       if (failed) return null;
       const hash = status?.receipts?.find((r) => r.transactionHash)?.transactionHash;
-      if (done && hash) {
-        await pub.waitForTransactionReceipt({ hash, timeout: 60_000 }).catch(() => null);
+      // Return as soon as we have a hash — Base confirms in ~2s; don't block on a second wait.
+      if (hash) {
+        if (done) {
+          void pub
+            .waitForTransactionReceipt({ hash, timeout: 20_000, pollingInterval: 400 })
+            .catch(() => null);
+        }
         return hash;
       }
-      if (hash) return hash;
     } catch {
       /* keep polling */
     }
-    await new Promise((r) => setTimeout(r, 1_200));
+    await new Promise((r) => setTimeout(r, 350));
   }
   return null;
 }

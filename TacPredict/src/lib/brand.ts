@@ -1,6 +1,6 @@
-/** Canonical TacPredict mark (public/brand/tacpredict.svg); versioned so old logo caches cannot win. */
-export const BRAND_VERSION = "vector-20261109b";
-export const BRAND_LOGO_URL = `/brand/tacpredict.svg?v=${BRAND_VERSION}`;
+/** Canonical TacPredict mark — InShot logo raster; versioned so old caches cannot win. */
+export const BRAND_VERSION = "logo-20261210a";
+export const BRAND_LOGO_URL = `/brand/tacpredict-logo.png?v=${BRAND_VERSION}`;
 export const BRAND_LOGO_ABSOLUTE_URL = `https://tacpredict.fun${BRAND_LOGO_URL}`;
 export const BRAND_SOCIAL_URL = `https://tacpredict.fun/brand/social-logo-v2.png?v=${BRAND_VERSION}`;
 export const BRAND_WALLET_ICON_URL = `https://tacpredict.fun/brand/app-icon-v2.png?v=${BRAND_VERSION}`;

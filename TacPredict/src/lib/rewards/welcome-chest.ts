@@ -110,6 +110,20 @@ export function useWelcomeChest() {
     return next;
   }, []);
 
+  /** Persist opened without rolling/crediting again (after on-chain claim). */
+  const rememberOpened = useCallback((wallet: string, amount: number | null) => {
+    const cur = syncFromStorage();
+    if (cur.opened) return cur;
+    const next: WelcomeChest = {
+      opened: true,
+      amount,
+      openedAt: new Date().toISOString(),
+      wallet: wallet.toLowerCase(),
+    };
+    commit(next);
+    return next;
+  }, []);
+
   /** On-chain: the server hands the box out of the reward wallet; the amount is whatever the draw gave. */
   const openOnchain = useCallback(
     async (wallet: string): Promise<OnchainBoxResult> => {
@@ -117,23 +131,32 @@ export function useWelcomeChest() {
         const res = await openOnchainBox({ data: { wallet } });
         if (!res.ok) return { ok: false, message: reasonText(res.reason) };
         await refresh();
+        rememberOpened(wallet, res.amount);
         return { ok: true, amount: res.amount };
       } catch {
         return { ok: false, message: "Sign in with your wallet first, then try again" };
       }
     },
-    [refresh],
+    [refresh, rememberOpened],
   );
 
   if (box.enabled) {
-    // Opened means the contract says this wallet already took its box; nothing local counts.
+    // One open is enough: on-chain claim OR local open for this wallet.
+    const claimedOnchain = box.status?.claimed === true;
+    const localOpened = state.opened === true;
+    const amount = claimedOnchain
+      ? (box.status?.amount ?? state.amount)
+      : localOpened
+        ? state.amount
+        : (box.status?.amount ?? null);
     return {
       onchain: true as const,
-      opened: box.status?.claimed === true,
-      amount: box.status?.amount ?? null,
-      openedAt: null,
-      wallet: box.address,
+      opened: claimedOnchain || localOpened,
+      amount,
+      openedAt: state.openedAt,
+      wallet: box.address ?? state.wallet,
       open,
+      rememberOpened,
       openOnchain,
     };
   }
@@ -144,6 +167,7 @@ export function useWelcomeChest() {
     openedAt: state.openedAt,
     wallet: state.wallet,
     open,
+    rememberOpened,
     openOnchain,
   };
 }

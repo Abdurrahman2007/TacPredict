@@ -140,12 +140,6 @@ async function receiptOf(pub: VsetPublicClient, hash: string): Promise<Receipt |
   }
 }
 
-/** "propose reverted #2" -> 2; used to retry a failed step a few times, never forever. */
-function retryCount(note: string | null, label: string): number {
-  const match = note ? new RegExp(`${label} reverted #(\\d+)`).exec(note) : null;
-  return match ? Number(match[1]) : 0;
-}
-
 // ---------------------------------------------------------------------------------------------------------------
 // Step 0: confirmations of transactions sent by earlier runs.
 
@@ -197,42 +191,17 @@ async function settleReceipts(ctx: Ctx, rows: MarketRow[]): Promise<void> {
       }
       continue;
     }
-    // Reverted. Retry create/split a few times (gas / RPC blips); resolution already retries.
-    if (kind === "create" || kind === "split") {
-      const tries = retryCount(row.last_error, kind) + 1;
-      const note = `${kind} reverted #${tries}`;
-      if (kind === "create") row.create_tx = null;
-      else row.split_tx = null;
-      row.last_error = note;
-      const giveUp = tries >= 3;
-      if (giveUp) row.failed = true;
-      await patchMarket(
-        ctx.db,
-        row.key,
-        kind === "create"
-          ? { create_tx: null, last_error: note, failed: giveUp }
-          : { split_tx: null, last_error: note, failed: giveUp, inventory_ready: false },
-      );
-    } else {
-      const tries = retryCount(row.last_error, kind) + 1;
-      const note = `${kind} reverted #${tries}`;
-      if (kind === "propose") row.propose_tx = null;
-      else row.finalize_tx = null;
-      row.last_error = note;
-      await patchMarket(
-        ctx.db,
-        row.key,
-        kind === "propose"
-          ? { propose_tx: null, last_error: note, failed: tries >= 3 }
-          : { finalize_tx: null, last_error: note, failed: tries >= 3 },
-      );
-      if (tries >= 3) row.failed = true;
-    }
+    // Reverted transactions still cost gas. Never resubmit them — a retry loop was draining the keeper wallet.
+    row.failed = true;
+    row.last_error = `${kind} reverted — not retried`;
+    await patchMarket(ctx.db, row.key, { failed: true, last_error: row.last_error });
   }
 }
 
 // ---------------------------------------------------------------------------------------------------------------
 // Step 1: maker approvals and bond credit.
+
+const recentSetup = new Map<string, number>();
 
 async function ensureMakerSetup(ctx: Ctx): Promise<{ balance: bigint }> {
   const { pub } = ctx;
@@ -260,6 +229,9 @@ async function ensureMakerSetup(ctx: Ctx): Promise<{ balance: bigint }> {
     [toOracle, c.oracle],
   ] as const) {
     if (current >= half) continue;
+    const stamp = recentSetup.get(`approve:${spender}`) ?? 0;
+    if (Date.now() - stamp < 15 * 60_000) continue;
+    recentSetup.set(`approve:${spender}`, Date.now());
     const data = encodeFunctionData({
       abi: virtualUsdcAbi,
       functionName: "approve",
@@ -267,7 +239,8 @@ async function ensureMakerSetup(ctx: Ctx): Promise<{ balance: bigint }> {
     });
     await send(ctx, c.usdc, data, GAS.approve, "approve");
   }
-  if (!operator) {
+  if (!operator && Date.now() - (recentSetup.get("operator") ?? 0) > 15 * 60_000) {
+    recentSetup.set("operator", Date.now());
     const data = encodeFunctionData({
       abi: virtualConditionalPositionsAbi,
       functionName: "setApprovalForAll",
@@ -275,7 +248,8 @@ async function ensureMakerSetup(ctx: Ctx): Promise<{ balance: bigint }> {
     });
     await send(ctx, c.positions, data, GAS.approve, "setApprovalForAll");
   }
-  if (credits >= BOND_WITHDRAW_AT) {
+  if (credits >= BOND_WITHDRAW_AT && Date.now() - (recentSetup.get("withdraw") ?? 0) > 15 * 60_000) {
+    recentSetup.set("withdraw", Date.now());
     const data = encodeFunctionData({ abi: virtualResolutionOracleAbi, functionName: "withdrawBondCredit" });
     await send(ctx, c.oracle, data, GAS.withdraw, "withdrawBondCredit");
   }
@@ -313,33 +287,9 @@ async function planWindows(ctx: Ctx, rows: MarketRow[], nowSec: number): Promise
   for (const row of (data ?? []) as MarketRow[]) rows.push(row);
 }
 
-/** Clear recoverable create/split failures so a hot window can be tried again while time remains. */
-async function reviveFailedCreates(ctx: Ctx, rows: MarketRow[], nowSec: number): Promise<void> {
-  for (const row of rows) {
-    if (!row.failed || row.market_id !== null || !ctx.hot.has(hotKey(row.asset, row.minutes))) continue;
-    if (secOf(row.end_at) - nowSec < 60) continue;
-    const err = row.last_error ?? "";
-    const createTries = retryCount(err, "create");
-    const splitTries = retryCount(err, "split");
-    const recoverable =
-      /create reverted|split reverted|create: no market id|window passed before/i.test(err) ||
-      (createTries > 0 && createTries < 3) ||
-      (splitTries > 0 && splitTries < 3);
-    if (!recoverable) continue;
-    if (createTries >= 3 || splitTries >= 3) continue;
-    row.failed = false;
-    row.create_tx = null;
-    row.split_tx = null;
-    row.inventory_ready = false;
-    await patchMarket(ctx.db, row.key, {
-      failed: false,
-      create_tx: null,
-      split_tx: null,
-      inventory_ready: false,
-      last_error: err || "retrying create",
-    });
-    ctx.report.notes.push(`revived ${row.key}`);
-  }
+/** Failed creates stay failed. Automatic revive was rebroadcasting reverted txs until the keeper ETH hit zero. */
+async function reviveFailedCreates(_ctx: Ctx, _rows: MarketRow[], _nowSec: number): Promise<void> {
+  return;
 }
 
 async function createMarkets(ctx: Ctx, rows: MarketRow[], nowSec: number): Promise<void> {
@@ -645,15 +595,15 @@ async function runTick(db: SupabaseClient, report: TickReport): Promise<void> {
     pub.estimateFeesPerGas(),
     pub.getBalance({ address: account.address }),
   ]);
-  // Prefer a tight Base fee so a low-balance keeper can still submit create/split.
+  // Never shrink the fee to squeeze a dust balance — those txs still get mined, revert, and burn ETH.
   const tip = fees.maxPriorityFeePerGas && fees.maxPriorityFeePerGas > 0n ? fees.maxPriorityFeePerGas : 1_000_000n;
   let maxFeePerGas = fees.maxFeePerGas && fees.maxFeePerGas > tip ? fees.maxFeePerGas : tip * 2n;
   if (maxFeePerGas > MAX_FEE_CAP_WEI) maxFeePerGas = MAX_FEE_CAP_WEI;
-  // Fit at least one create into the remaining balance (otherwise every send throws BudgetReached).
-  const affordable = balance / GAS.create;
-  if (affordable >= tip && affordable < maxFeePerGas) {
-    maxFeePerGas = affordable;
-    report.notes.push(`capped maxFeePerGas to ${maxFeePerGas} wei to fit keeper balance`);
+  const oneCreate = GAS.create * maxFeePerGas;
+  if (balance < oneCreate) {
+    report.notes.push("keeper ETH too low for one create — no transactions sent");
+    report.ms = 0;
+    return;
   }
   const ctx: Ctx = {
     db,
@@ -726,8 +676,26 @@ async function runTick(db: SupabaseClient, report: TickReport): Promise<void> {
   await indexFills(ctx, rows);
 }
 
-/** Runs one keeper pass. Safe to call from anywhere: a second caller while one is running just returns "busy". */
+/**
+ * Keeper broadcasts are off.
+ * The minute cron still calls this route, but it must not send transactions:
+ * failed retries were spending the operator wallet down to zero.
+ * User Buy/Sell is a wallet signature plus the Virtual USDC ledger, not a keeper tx.
+ */
 export async function keeperTick(): Promise<TickReport> {
+  const started = Date.now();
+  return {
+    ok: true,
+    skipped: "broadcasts disabled",
+    actions: [],
+    notes: ["Keeper sends are off. The operator wallet is not charged."],
+    errors: [],
+    ms: Date.now() - started,
+  };
+}
+
+/** Previous keeper body. Not called while broadcasts are disabled. */
+async function keeperTickBroadcast(): Promise<TickReport> {
   const started = Date.now();
   const report: TickReport = { ok: true, actions: [], notes: [], errors: [], ms: 0 };
   let db: SupabaseClient | null = null;

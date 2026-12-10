@@ -6,6 +6,7 @@ import {
   setUserAdmin,
   setUserSuspended,
 } from "@/lib/protocol/admin-users.functions";
+import { updateAdminUser } from "@/lib/protocol/admin-user-edit.functions";
 import { matchesUserSearch, type AdminUser } from "@/lib/protocol/admin-users.mjs";
 import { getAdminUserDetails } from "@/lib/protocol/admin-dashboard.functions";
 import { adminMoney } from "@/lib/protocol/admin-dashboard.mjs";
@@ -284,24 +285,114 @@ function UserList({
 }
 
 function UserDetails({ user }: { user: AdminUser }) {
+  const client = useQueryClient();
   const q = useQuery({
     queryKey: ["admin-user-details", user.id],
     queryFn: () => getAdminUserDetails({ data: { userId: user.id } }),
     retry: 0,
     staleTime: 30000,
   });
+  const [email, setEmail] = useState(user.email ?? "");
+  const [displayName, setDisplayName] = useState("");
+  const [password, setPassword] = useState("");
+  const [note, setNote] = useState<string | null>(null);
+  const save = useMutation({
+    mutationFn: () =>
+      updateAdminUser({
+        data: {
+          userId: user.id,
+          ...(email.trim() ? { email: email.trim() } : {}),
+          ...(displayName.trim() ? { displayName: displayName.trim() } : {}),
+          ...(password.trim() ? { password: password.trim() } : {}),
+        },
+      }),
+    onSuccess: async () => {
+      setNote("Saved.");
+      setPassword("");
+      await client.invalidateQueries({ queryKey: ["admin-users"] });
+      await client.invalidateQueries({ queryKey: ["admin-user-details", user.id] });
+    },
+    onError: (err) => {
+      setNote(err instanceof Error ? err.message : "Save failed.");
+    },
+  });
+
   return (
     <div className="adm-stack">
       <dl className="adm-kv">
         <dt>Account</dt>
         <dd className="adm-mono">{user.id}</dd>
+        <dt>Email</dt>
+        <dd>{user.email ?? "—"}</dd>
+        <dt>Providers</dt>
+        <dd>{user.providers.length ? user.providers.join(", ") : "wallet / unknown"}</dd>
         <dt>Joined</dt>
         <dd>{formatTimestamp(user.createdAt) ?? "Unavailable"}</dd>
         <dt>Last seen</dt>
         <dd>{formatTimestamp(user.lastSignInAt) ?? "Never"}</dd>
         <dt>Open positions</dt>
         <dd>{user.openPositions}</dd>
+        <dt>Wallets</dt>
+        <dd>{user.wallets.length ? user.wallets.join(", ") : "None linked"}</dd>
+        <dt>Status</dt>
+        <dd>
+          {user.suspended ? "Suspended" : "Active"}
+          {user.isAdmin ? " · Admin" : ""}
+        </dd>
       </dl>
+
+      <Card>
+        <div className="adm-card-head">
+          <strong>Edit account</strong>
+        </div>
+        <div className="adm-card-body adm-stack" style={{ gap: 10 }}>
+          <label className="adm-stack" style={{ gap: 4 }}>
+            <span className="adm-muted">Email</span>
+            <input
+              className="adm-input"
+              type="email"
+              value={email}
+              onChange={(e) => setEmail(e.target.value)}
+              placeholder="user@email.com"
+            />
+          </label>
+          <label className="adm-stack" style={{ gap: 4 }}>
+            <span className="adm-muted">Display name</span>
+            <input
+              className="adm-input"
+              value={displayName}
+              onChange={(e) => setDisplayName(e.target.value)}
+              placeholder="Optional name"
+            />
+          </label>
+          <label className="adm-stack" style={{ gap: 4 }}>
+            <span className="adm-muted">New password (optional)</span>
+            <input
+              className="adm-input"
+              type="password"
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+              placeholder="Leave blank to keep"
+              autoComplete="new-password"
+            />
+          </label>
+          <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+            <button
+              type="button"
+              className="adm-btn adm-btn-primary"
+              disabled={save.isPending}
+              onClick={() => void save.mutateAsync()}
+            >
+              {save.isPending ? "Saving…" : "Save changes"}
+            </button>
+          </div>
+          {note ? <Notice tone={note === "Saved." ? "info" : "bad"}>{note}</Notice> : null}
+          <p className="adm-caption">
+            Suspend / Make admin buttons are in the row above. On-chain balances stay read-only.
+          </p>
+        </div>
+      </Card>
+
       <Loaded query={q} label="wallet balances">
         {(d) => (
           <>

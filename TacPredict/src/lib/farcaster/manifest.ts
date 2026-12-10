@@ -12,7 +12,7 @@ const app = {
   imageUrl: "https://tacpredict.fun/brand/social-logo-v2.png",
   heroImageUrl: "https://tacpredict.fun/brand/social-logo-v2.png",
   splashImageUrl: "https://tacpredict.fun/brand/app-icon-v2.png",
-  splashBackgroundColor: "#0B1220",
+  splashBackgroundColor: "#0A1F8F",
   buttonTitle: "Open TacPredict",
   webhookUrl: "https://tacpredict.fun/api/webhook",
   primaryCategory: "finance",
@@ -57,7 +57,7 @@ export const farcasterMiniAppEmbed = {
       name: "TacPredict",
       url: "https://tacpredict.fun",
       splashImageUrl: "https://tacpredict.fun/brand/app-icon-v2.png",
-      splashBackgroundColor: "#0B1220",
+      splashBackgroundColor: "#0A1F8F",
     },
   },
 } as const;
@@ -73,7 +73,7 @@ export const farcasterFrameEmbed = {
       name: "TacPredict",
       url: "https://tacpredict.fun",
       splashImageUrl: "https://tacpredict.fun/brand/app-icon-v2.png",
-      splashBackgroundColor: "#0B1220",
+      splashBackgroundColor: "#0A1F8F",
     },
   },
 } as const;

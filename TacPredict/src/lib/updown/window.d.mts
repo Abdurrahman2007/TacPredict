@@ -7,13 +7,16 @@ export const ASSETS: Record<
 export const ASSET_KEYS: readonly UpDownAsset[];
 export const DISPLAY_DURATIONS: readonly number[];
 export const DURATIONS: readonly number[];
+export const DAY_DURATION: 1440;
+export const HOME_DURATIONS: readonly number[];
+export const ALL_DURATIONS: readonly number[];
 export type Candle = { time: number; open: number; high: number; low: number; close: number };
 export type PricePoint = { time: number; price: number };
 export type Win = { start: number; end: number; minutes: number };
 export function assetFromSlug(slug: string): UpDownAsset | null;
 export function slugOf(asset: UpDownAsset): string;
 export function durationLabel(minutes: number): string;
-export function parseDuration(value: unknown): number;
+export function parseDuration(value: unknown, fallback?: number): number;
 export function windowStartFor(nowMs: number, minutes: number): number;
 export function makeWindow(startMs: number, minutes: number): Win;
 export function windowState(w: Win, nowMs: number): "upcoming" | "live" | "past";

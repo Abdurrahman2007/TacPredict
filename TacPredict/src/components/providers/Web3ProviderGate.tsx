@@ -15,7 +15,7 @@ type ProviderProps = {
 
 /**
  * SSR-safe gate: QueryClient + BaseWallet on server/first paint,
- * then hydrate RainbowKit + Wagmi on the client.
+ * then hydrate Dynamic + Wagmi on the client.
  */
 export function Web3ProviderGate({ children, queryClient }: ProviderProps) {
   const [ClientProvider, setClientProvider] = useState<ComponentType<ProviderProps> | null>(
