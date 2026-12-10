@@ -67,4 +67,13 @@ icons[0].save(
 print("[brand] refreshed from brand-source.jpg")
 `;
 
-execFileSync("python3", ["-c", script], { stdio: "inherit" });
+try {
+  execFileSync("python3", ["-c", script], { stdio: "inherit" });
+} catch (err) {
+  const committed = path.join(brandDir, "tacpredict-logo.png");
+  if (fs.existsSync(committed)) {
+    console.warn("[brand] Pillow is not available — keeping the committed public/brand assets");
+    process.exit(0);
+  }
+  throw err;
+}
