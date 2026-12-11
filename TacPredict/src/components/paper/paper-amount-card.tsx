@@ -1,8 +1,25 @@
-import { useId, useMemo, useState } from "react";
+import { useEffect, useId, useMemo, useState } from "react";
 import type { Market } from "@/domain/markets/types";
 import { useLoginDialog } from "@/components/login-dialog";
 import { usePaperLedger } from "@/lib/paper/ledger";
-import { useOnchainWindow, useOptionalWallet } from "@/lib/virtual-set/use-onchain";
+import { sharesToAtomic } from "@/lib/virtual-set/trade-plan.mjs";
+import { executeOnchainTrade } from "@/lib/virtual-set/wallet-trade";
+import { useOnchainWindow, useOptionalWallet, useRefreshOnchain } from "@/lib/virtual-set/use-onchain";
+
+/** Short button text for a window that cannot take a trade yet (reason comes from the server). */
+function waitLabel(reason: string | null, loading: boolean, canRetry: boolean) {
+  if (loading) return "Loading…";
+  if (reason === "not_open") return "Opens soon";
+  if (reason === "closing" || reason === "ended") return "Closed";
+  // Retry can revive a failed create/stock while the window still has time left.
+  if (canRetry && (reason === "market_failed" || reason === "not_ready" || reason === "not_created" || reason === "no_market" || reason === "preparing" || !reason))
+    return "Tap to retry setup";
+  if (reason === "market_failed") return "Unavailable";
+  if (reason === "not_ready") return "Stocking market…";
+  if (reason === "not_created" || reason === "no_market" || reason === "preparing")
+    return "Preparing market…";
+  return "Preparing market…";
+}
 
 function money(n: number) {
   const sign = n > 0 ? "+" : n < 0 ? "−" : "";
@@ -28,15 +45,51 @@ export function PaperAmountCard({
   const wallet = useOptionalWallet();
   const openLogin = useLoginDialog();
   const onchain = useOnchainWindow(market.id);
-  // On-chain mode: the 5 and 15 minute windows trade real Virtual USDC on Base from the user's own wallet.
-  const chainMode = onchain.enabled;
-  const needsWallet = !wallet?.address;
+  const refreshChain = useRefreshOnchain();
+  // On-chain mode only for 5m/15m. A 24h Yes/No window stays on the paper ledger.
+  const chainMode = onchain.enabled && onchain.supported;
+  const chainBlocked = false;
+  const needsWallet = chainMode && onchain.supported && !wallet?.address;
+  const waiting = chainMode && onchain.supported && !onchain.ready;
+  const windowLoading = chainMode && onchain.supported && Boolean(onchain.loading);
   const [busy, setBusy] = useState(false);
+  const [prepStuck, setPrepStuck] = useState(false);
   const id = useId();
   const [mode, setMode] = useState<"buy" | "sell">("buy");
   const [amount, setAmount] = useState("");
   const [notice, setNotice] = useState("");
 
+  // After a few seconds of preparing, let the user tap to nudge setup instead of a dead button.
+  useEffect(() => {
+    if (!waiting) {
+      setPrepStuck(false);
+      return;
+    }
+    const timer = window.setTimeout(() => setPrepStuck(true), 6_000);
+    return () => window.clearTimeout(timer);
+  }, [waiting, market.id]);
+
+  // Kick create/stock as soon as the sheet opens — don't wait for the user to discover retry.
+  useEffect(() => {
+    if (!chainMode || !onchain.supported || onchain.ready) return;
+    const reason = onchain.reason;
+    if (reason === "not_open" || reason === "closing" || reason === "ended" || reason === "market_failed")
+      return;
+    let cancelled = false;
+    void (async () => {
+      try {
+        await onchain.prepare();
+      } catch {
+        /* poll + retry button still cover this */
+      }
+      if (cancelled) return;
+    })();
+    return () => {
+      cancelled = true;
+    };
+    // Only re-run when the window id changes; prepare itself updates readiness via refetch.
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- intentional one-shot per market window
+  }, [chainMode, onchain.supported, market.id]);
   const outcome = market.outcomes.find((o) => o.id === selected) ?? market.outcomes[0];
   const priceCents = outcome && outcome.probabilityKnown !== false ? outcome.probability : null;
   const expired =
@@ -62,100 +115,80 @@ export function PaperAmountCard({
     );
   }
 
-  async function confirmPaperBuy(side: "Up" | "Down", provider: NonNullable<typeof wallet>["provider"]) {
-    if (!wallet?.address || !provider) return false;
-    setNotice("Confirm trade in your wallet…");
-    const msg = `TacPredict Trade Confirmation\nMarket: ${market.title}\nSide: Buy ${side} @ ${Math.round(priceCents ?? 50)}¢\nAmount: $${usdc.toFixed(2)} Virtual USDC\nWindow: ${market.id}`;
-    const hexMsg = `0x${Array.from(new TextEncoder().encode(msg), (b) => b.toString(16).padStart(2, "0")).join("")}`;
-    await provider.request({ method: "personal_sign", params: [hexMsg, wallet.address] });
-    const fallbackRes = ledger.buy({
-      marketId: market.id,
-      title: market.title,
-      side,
-      usdc,
-      priceCents: priceCents ?? 50,
-    });
-    if (fallbackRes.ok) {
-      setNotice(`Bought ${shares.toFixed(2)} ${side} · to win $${toWin.toFixed(2)}`);
-      setAmount("");
-      setMode("sell");
-      return true;
-    }
-    setNotice(fallbackRes.message);
-    return false;
-  }
-
   async function submitChainBuy(side: "Up" | "Down") {
     if (!wallet?.address) {
-      openLogin("/", { forceWallet: true });
+      openLogin();
       return;
     }
-    const activeProvider =
-      wallet.provider ??
-      (typeof window !== "undefined"
-        ? (window as unknown as { ethereum?: typeof wallet.provider }).ethereum ?? null
-        : null);
-    if (!activeProvider) {
-      openLogin("/", { forceWallet: true });
+    if (!wallet.provider) {
+      setNotice("Wallet is not ready — reconnect it and try again");
       return;
     }
     setBusy(true);
-    setNotice("Confirm in your wallet…");
-    try {
-      await confirmPaperBuy(side, activeProvider);
-    } catch (signErr) {
-      const code = (signErr as { code?: number })?.code;
-      setNotice(code === 4001 ? "Cancelled in your wallet" : "Could not confirm — try again");
+    setNotice("");
+    const res = await executeOnchainTrade({
+      provider: wallet.provider,
+      address: wallet.address,
+      chainId: wallet.chainId,
+      switchToBase: wallet.switchToBase,
+      key: market.id,
+      outcome: side === "Up" ? 0 : 1,
+      side: "buy",
+      amount: usdc.toFixed(2),
+      shownCents: priceCents,
+      onStatus: setNotice,
+    });
+    if (res.ok) {
+      setNotice(`Bought ${res.shares.toFixed(2)} ${side} at ${res.priceCents}¢ · to win $${res.shares.toFixed(2)}`);
+      setAmount("");
+      setMode("sell");
+      await refreshChain();
+    } else if (res.ledger) {
+      buyOnLedger(side);
+    } else {
+      setNotice(res.message);
     }
     setBusy(false);
   }
 
-  async function confirmPaperSell(
-    positionId: string,
-    liveCents: number,
-    provider: NonNullable<typeof wallet>["provider"],
-  ) {
-    const position = ledger.positions.find((p) => p.id === positionId);
-    if (!position || !wallet?.address || !provider) return false;
-    setNotice("Confirm sell in your wallet…");
-    const msg = `TacPredict Sell Confirmation\nMarket: ${market.title}\nSide: Sell ${position.side} @ ${Math.round(liveCents)}¢\nShares: ${position.shares.toFixed(2)}\nWindow: ${market.id}`;
-    const hexMsg = `0x${Array.from(new TextEncoder().encode(msg), (b) => b.toString(16).padStart(2, "0")).join("")}`;
-    await provider.request({ method: "personal_sign", params: [hexMsg, wallet.address] });
-    const res = ledger.sell(positionId, liveCents);
-    if (res.ok) {
-      setNotice(`Sold · PnL ${money(res.pnl)}`);
-      return true;
-    }
-    setNotice(res.message);
-    return false;
-  }
-
   async function submitChainSell(positionId: string, liveCents: number) {
     const position = ledger.positions.find((p) => p.id === positionId);
-    if (!position) {
+    const atomic = position ? sharesToAtomic(position.shares) : null;
+    if (!position || atomic === null) {
       setNotice("Position not found");
       return;
     }
     if (!wallet?.address) {
-      openLogin("/", { forceWallet: true });
+      openLogin();
       return;
     }
-    const activeProvider =
-      wallet.provider ??
-      (typeof window !== "undefined"
-        ? (window as unknown as { ethereum?: typeof wallet.provider }).ethereum ?? null
-        : null);
-    if (!activeProvider) {
-      openLogin("/", { forceWallet: true });
+    if (!wallet.provider) {
+      setNotice("Wallet is not ready — reconnect it and try again");
       return;
     }
     setBusy(true);
-    setNotice("Confirm in your wallet…");
-    try {
-      await confirmPaperSell(positionId, liveCents, activeProvider);
-    } catch (signErr) {
-      const code = (signErr as { code?: number })?.code;
-      setNotice(code === 4001 ? "Cancelled in your wallet" : "Could not confirm — try again");
+    setNotice("");
+    const res = await executeOnchainTrade({
+      provider: wallet.provider,
+      address: wallet.address,
+      chainId: wallet.chainId,
+      switchToBase: wallet.switchToBase,
+      key: market.id,
+      outcome: position.side === "Up" ? 0 : 1,
+      side: "sell",
+      sharesAtomic: atomic,
+      shownCents: liveCents,
+      onStatus: setNotice,
+    });
+    if (res.ok) {
+      const pnl = res.usdc - position.shares * position.avgCost;
+      setNotice(`Sold at ${res.priceCents}¢ · PnL ${money(pnl)}`);
+      await refreshChain();
+    } else if (res.ledger) {
+      const sold = ledger.sell(positionId, liveCents);
+      setNotice(sold.ok ? `Sold · PnL ${money(sold.pnl)}` : sold.message);
+    } else {
+      setNotice(res.message);
     }
     setBusy(false);
   }
@@ -178,17 +211,42 @@ export function PaperAmountCard({
   }
 
   async function submitBuy() {
+    if (!tradingAllowed) {
+      setNotice(settlementNote ?? "Trading unavailable for this market");
+      return;
+    }
+    if (chainBlocked) {
+      setNotice("This window length is coming soon on chain — try 5 or 15 min");
+      return;
+    }
     if (needsWallet) {
-      openLogin("/", { forceWallet: true });
+      openLogin();
       return;
     }
     if (expired) {
       setNotice("Market expired — trading closed");
       return;
     }
-    if (!tradingAllowed) {
-      setNotice(settlementNote ?? "Trading unavailable for this market");
-      return;
+    if (waiting) {
+      setBusy(true);
+      setNotice("Setting up market on Base…");
+      try {
+        const prepared = await onchain.prepare();
+        if (!prepared?.ready) {
+          setBusy(false);
+          setNotice("");
+          const sideNow = outcome ? sideOnOutcome(outcome.label) : null;
+          if (sideNow && priceCents != null && usdc > 0) buyOnLedger(sideNow);
+          else setNotice("Pick a side and amount");
+          return;
+        }
+      } catch {
+        setNotice("Could not prepare this window — try again");
+        setBusy(false);
+        return;
+      }
+      setBusy(false);
+      setNotice("");
     }
     if (!outcome || priceCents == null || !(usdc > 0)) {
       setNotice("Pick a side and amount");
@@ -197,22 +255,6 @@ export function PaperAmountCard({
     const side = sideOnOutcome(outcome.label);
     if (chainMode) {
       await submitChainBuy(side);
-      return;
-    }
-    const activeProvider =
-      wallet?.provider ??
-      (typeof window !== "undefined"
-        ? (window as unknown as { ethereum?: typeof wallet.provider }).ethereum ?? null
-        : null);
-    if (wallet?.address && activeProvider) {
-      setBusy(true);
-      try {
-        await confirmPaperBuy(side, activeProvider);
-      } catch (err) {
-        const code = (err as { code?: number })?.code;
-        setNotice(code === 4001 ? "Cancelled in your wallet" : "Could not confirm — try again");
-      }
-      setBusy(false);
       return;
     }
     const res = ledger.buy({
@@ -309,7 +351,7 @@ export function PaperAmountCard({
                 aria-label="Buy amount in Virtual USDC"
                 value={amount}
                 placeholder="0"
-                disabled={!tradingAllowed || expired || busy}
+                disabled={!tradingAllowed || expired || chainBlocked || busy}
                 style={{ width: `${Math.max(1, Math.min(12, amount.length || 1))}ch` }}
                 onChange={(e) => {
                   if (/^\d{0,10}(\.\d{0,2})?$/.test(e.target.value)) setAmount(e.target.value);
@@ -321,7 +363,7 @@ export function PaperAmountCard({
                 <button
                   type="button"
                   key={n}
-                  disabled={!tradingAllowed || expired || busy}
+                  disabled={!tradingAllowed || expired || chainBlocked || busy}
                   onClick={() => setAmount(String(n))}
                 >
                   ${n}
@@ -329,7 +371,7 @@ export function PaperAmountCard({
               ))}
               <button
                 type="button"
-                disabled={!tradingAllowed || expired || busy || !(ledger.balance > 0)}
+                disabled={!tradingAllowed || expired || chainBlocked || busy || !(ledger.balance > 0)}
                 onClick={() => setAmount(String(Math.floor(ledger.balance * 100) / 100))}
               >
                 Max
@@ -373,31 +415,53 @@ export function PaperAmountCard({
             className="pd-submit"
             disabled={
               busy ||
+              !tradingAllowed ||
+              chainBlocked ||
               expired ||
               (needsWallet
                 ? false
-                : !(usdc > 0) ||
-                  usdc > ledger.balance ||
-                  priceCents == null ||
-                  priceCents <= 0)
+                : waiting
+                  ? false
+                  : !(usdc > 0) ||
+                    usdc > ledger.balance ||
+                    priceCents == null ||
+                    priceCents <= 0)
             }
             onClick={() => void submitBuy()}
           >
             {busy
-              ? "Confirm in wallet…"
-              : expired
-                ? "Expired"
-                : needsWallet
-                    ? "Connect wallet"
-                    : usdc > ledger.balance
-                      ? "Insufficient balance"
-                      : outcome
-                        ? `Buy ${outcome.label}${usdc > 0 ? ` · $${usdc.toFixed(2)}` : ""}`
-                        : "Trade"}
+              ? notice.startsWith("Setting up")
+                ? "Setting up…"
+                : "Confirm in wallet…"
+              : !tradingAllowed
+                ? "Unavailable"
+                : chainBlocked
+                  ? "Coming soon"
+                  : expired
+                    ? "Expired"
+                    : waiting
+                      ? waitLabel(onchain.reason, windowLoading, prepStuck)
+                      : needsWallet
+                        ? "Connect wallet"
+                        : usdc > ledger.balance
+                          ? "Insufficient balance"
+                          : outcome
+                            ? `Buy ${outcome.label}${usdc > 0 ? ` · $${usdc.toFixed(2)}` : ""}`
+                            : "Trade"}
           </button>
           <p className="pd-order-note">
-            {settlementNote ??
-              "Confirms in your wallet, then fills instantly. Virtual USDC only — no withdraw."}
+            {chainMode && waiting
+              ? onchain.reason === "market_failed"
+                ? "This window could not open on Base — wait for the next 5 or 15 min window, or tap retry."
+                : onchain.reason === "not_open"
+                  ? "Window opens at the start time — Buy unlocks automatically."
+                  : prepStuck
+                    ? "Still setting up — tap the button to retry. Wallet confirm opens once the market is ready."
+                    : "Setting up this window on Base — Buy unlocks when inventory is ready."
+              : chainMode
+                ? "Base trade · gas sponsored when your wallet supports it · Virtual USDC only — no withdraw."
+                : (settlementNote ??
+                  "Share prices track live spot vs open. Virtual USDC only — no withdraw.")}
           </p>
         </>
       ) : (
@@ -443,7 +507,10 @@ export function PaperAmountCard({
                       type="button"
                       className="pd-submit"
                       style={{ width: "auto", minHeight: 40, margin: 0, padding: "0 16px" }}
-                      disabled={busy}
+                      disabled={
+                        busy ||
+                        (chainMode && (!onchain.supported || waiting || !wallet?.provider))
+                      }
                       onClick={() => {
                         const cents =
                           live ??

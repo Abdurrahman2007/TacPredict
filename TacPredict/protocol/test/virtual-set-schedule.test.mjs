@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { ASSETS } from "../../src/lib/updown/window.mjs";
 import {
   OPEN_LEAD_SEC,
+  PREP_AHEAD_SEC,
   PRE_OPEN_SEC,
   QUOTE_CUTOFF_SEC,
   VSET_ASSETS,
@@ -12,12 +13,14 @@ import {
   fillCostFor,
   isVsetPair,
   marketKey,
+  openAtFor,
   parseMarketKey,
   plannedWindows,
   quoteBlocker,
   sharesForUsdc,
   windowOutcome,
   windowStartSec,
+  worthPreparing,
 } from "../../src/lib/virtual-set/schedule.mjs";
 import {
   RULES_HASH,
@@ -53,13 +56,13 @@ test("market keys are the ids the page already uses and parse back", () => {
   assert.equal(isVsetPair("xrp", 5), false);
 });
 
-test("the keeper prepares the running window and the next ones, never in the past", () => {
+test("the keeper plans the running window and one more, never in the past", () => {
   const five = plannedWindows(NOW, "ethereum", 5);
-  assert.equal(five.length, 3);
+  assert.equal(five.length, 2);
   const start = windowStartSec(NOW, 5);
   assert.deepEqual(
     five.map((w) => w.startSec),
-    [start, start + 300, start + 600],
+    [start, start + 300],
   );
   for (const w of five) {
     assert.equal(w.endSec - w.startSec, 300);
@@ -69,6 +72,30 @@ test("the keeper prepares the running window and the next ones, never in the pas
   assert.equal(five[1].openAtSec, five[1].startSec - PRE_OPEN_SEC, "a future window opens a little early so it can be stocked");
   assert.equal(plannedWindows(NOW, "bnb", 15).length, 2);
   assert.deepEqual(plannedWindows(NOW, "bnb", 60), []);
+});
+
+test("a running window never opens 'now': the create transaction needs time to land first", () => {
+  const start = windowStartSec(NOW, 5);
+  assert.ok(NOW > start, "the sample time is inside a running window");
+  const running = plannedWindows(NOW, "bitcoin", 5)[0];
+  assert.equal(running.startSec, start);
+  assert.equal(running.openAtSec, NOW + OPEN_LEAD_SEC);
+  assert.equal(openAtFor(start, NOW), NOW + OPEN_LEAD_SEC);
+  // A window that starts well ahead opens shortly before it starts, not right away.
+  assert.equal(openAtFor(NOW + 600, NOW), NOW + 600 - PRE_OPEN_SEC);
+  // Close to its start it still waits out the lead, so the Registry never sees an openAt in the past.
+  assert.equal(openAtFor(NOW + 10, NOW), NOW + OPEN_LEAD_SEC);
+  assert.ok(OPEN_LEAD_SEC >= 3 && OPEN_LEAD_SEC <= 10, "short enough to be quick, long enough to land");
+});
+
+test("only a window that is running or about to start is worth paying gas for", () => {
+  const start = windowStartSec(NOW, 5);
+  assert.equal(worthPreparing(start, NOW), true, "running now");
+  assert.equal(worthPreparing(NOW + PREP_AHEAD_SEC, NOW), true);
+  assert.equal(worthPreparing(NOW + PREP_AHEAD_SEC + 1, NOW), false);
+  assert.equal(worthPreparing(start + 300, NOW), false, "the next 5m window is 100s away: still too early");
+  assert.equal(worthPreparing(start + 300, start + 300 - 60), true, "a minute before it starts");
+  assert.ok(PREP_AHEAD_SEC > PRE_OPEN_SEC, "created before it opens, so it can be stocked the moment it opens");
 });
 
 test("a window that has almost run out is skipped rather than opened for a few seconds", () => {
