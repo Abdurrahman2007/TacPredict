@@ -1,0 +1,37 @@
+name: diag dynamic api
+on:
+  push:
+    branches: [diag/dynamic-api]
+jobs:
+  diag:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: TacPredict
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: TacPredict/package-lock.json
+      - run: npm ci
+      - name: Print Dynamic SDK API
+        run: |
+          set +e
+          D=node_modules/@dynamic-labs/sdk-react-core
+          echo "== versions"; node -e 'for (const p of ["@dynamic-labs/sdk-react-core","@dynamic-labs/ethereum","@dynamic-labs/wagmi-connector","@dynamic-labs/types","@dynamic-labs/sdk-api-core"]) { try { console.log(p, require(p+"/package.json").version) } catch(e) { console.log(p, "n/a") } }'
+          echo "== ls"; ls $D | head; ls $D/src 2>/dev/null | head
+          echo "== evmNetworks / cssOverrides / initialAuthenticationMode / DynamicContextProps files"
+          grep -rIl "evmNetworks" $D --include=*.d.ts | head -8
+          grep -rIl "cssOverrides" $D --include=*.d.ts | head -5
+          echo "== DynamicContextProps"
+          F=$(grep -rIl "interface DynamicContextProps\|type DynamicContextProps" $D --include=*.d.ts | head -1); echo $F; sed -n 1,200p $F
+          echo "== settings"
+          F2=$(grep -rIl "cssOverrides" $D --include=*.d.ts | head -1); echo $F2; grep -n "cssOverrides\|evmNetworks\|initialAuthenticationMode\|shadowDOMEnabled\|enableVisitTrackingOnConnectOnly\|displaySiweStatement\|overrides" $F2 | head -40
+          echo "== GenericNetwork"
+          for f in $(grep -rIl "type GenericNetwork\|interface GenericNetwork" node_modules/@dynamic-labs --include=*.d.ts | head -2); do echo $f; grep -n "GenericNetwork" -A 40 $f | head -70; done
+          echo "== modal css class hints"
+          grep -rIoh "\.dynamic-shadow-dom[^{]\{0,80\}{[^}]\{0,120\}}" $D/dist --include=*.js 2>/dev/null | head -5
+          grep -rIoh "modal-card[A-Za-z_-]*" $D/dist --include=*.js 2>/dev/null | sort | uniq -c | sort -rn | head -10
+          grep -rIoh "dynamic-modal[A-Za-z_-]*\|modal__[A-Za-z_-]*\|modal-[a-z]*-[a-z]*" $D/dist --include=*.js 2>/dev/null | sort | uniq -c | sort -rn | head -15
