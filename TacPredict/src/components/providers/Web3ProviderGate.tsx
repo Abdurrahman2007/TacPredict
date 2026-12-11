@@ -8,6 +8,12 @@ import {
 import { BaseWalletProvider } from "@/lib/onchain/wallet";
 import { Web3ReadyContext } from "./web3-ready";
 
+/**
+ * The wallet stack (Dynamic + wagmi) only runs in the browser. On the server this is `undefined`, so the bundler
+ * drops the import and the Worker never loads or evaluates the wallet SDK (a 500 on every page otherwise).
+ */
+const loadWeb3Provider = import.meta.env.SSR ? undefined : () => import("./Web3Provider");
+
 type ProviderProps = {
   children: ReactNode;
   queryClient: QueryClient;
@@ -23,8 +29,9 @@ export function Web3ProviderGate({ children, queryClient }: ProviderProps) {
   );
 
   useEffect(() => {
+    if (!loadWeb3Provider) return;
     let cancelled = false;
-    void import("./Web3Provider").then((mod) => {
+    void loadWeb3Provider().then((mod) => {
       if (!cancelled) setClientProvider(() => mod.Web3Provider);
     });
     return () => {

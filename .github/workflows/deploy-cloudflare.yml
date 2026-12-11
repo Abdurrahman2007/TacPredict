@@ -7,7 +7,7 @@ name: Deploy TacPredict to Cloudflare
 #   VITE_SUPABASE_PUBLISHABLE_KEY   (public publishable key, baked into the browser bundle)
 on:
   push:
-    branches: [main, development/base-usdc]
+    branches: [main, development/base-usdc, fix/ssr-500]
   workflow_dispatch:
 permissions:
   contents: read
@@ -54,6 +54,24 @@ jobs:
             echo "The build did not generate .output/cloudflare/wrangler.json" >&2
             exit 1
           fi
+      - name: SSR smoke test (boots the built Worker locally, prints the real error)
+        continue-on-error: true
+        run: |
+          set +e
+          npx --yes wrangler@4 dev --local --port 8787 --config "${{ steps.config.outputs.path }}" \
+            --var SUPABASE_URL:https://lmqaiqvwcytmgwgwyfwx.supabase.co \
+            --var SUPABASE_PUBLISHABLE_KEY:"$VITE_SUPABASE_PUBLISHABLE_KEY" > /tmp/dev.log 2>&1 &
+          for i in $(seq 1 40); do
+            sleep 3
+            code=$(curl -s -o /tmp/body.html -w "%{http_code}" http://127.0.0.1:8787/ || true)
+            echo "try $i -> $code"
+            if [ "$code" != "000" ]; then break; fi
+          done
+          echo "=== HTTP $code"; head -c 1500 /tmp/body.html; echo
+          for path in /auth /rewards /api/v2/keeper; do echo "--- $path"; curl -s -o /dev/null -w "%{http_code}\n" "http://127.0.0.1:8787$path" || true; done
+          echo "=== worker log (last 120 lines)"; sed 's/\x1b\[[0-9;]*m//g' /tmp/dev.log | tail -120
+          { echo "HTTP $code"; sed 's/\x1b\[[0-9;]*m//g' /tmp/dev.log | grep -iE "error|cannot|not defined|undefined|window|document|failed" | head -12; } | head -c 3000 > /tmp/smoke.txt
+          printf '::notice title=SSR smoke::%s\n' "$(sed ':a;N;$!ba;s/%/%25/g;s/\r/%0D/g;s/\n/%0A/g' /tmp/smoke.txt)"
       - name: Validate the Worker bundle (no credentials, no upload)
         run: |
           npx --yes wrangler@4 deploy --dry-run --name tacpredict-app --config "${{ steps.config.outputs.path }}" 2>&1 | tee /tmp/dryrun.txt
