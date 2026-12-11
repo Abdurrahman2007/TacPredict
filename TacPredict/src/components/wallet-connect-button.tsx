@@ -16,15 +16,18 @@ function ConnectWalletSkeleton({ className }: { className?: string }) {
 
 const LOAD_GIVE_UP_MS = 5_000;
 
+/** Browser-only: undefined on the server so the wallet SDK stays out of the Worker bundle. */
+const loadInner = import.meta.env.SSR ? undefined : () => import("./wallet-connect-button.inner");
+
 /** Navbar wallet control — custom auth; no RainbowKit ConnectButton. */
 export function WalletConnectButton({ className }: { className?: string }) {
   const web3Ready = useWeb3Ready();
   const [Inner, setInner] = useState<ComponentType<{ className?: string }> | null>(null);
 
   useEffect(() => {
-    if (!web3Ready) return;
+    if (!web3Ready || !loadInner) return;
     let cancelled = false;
-    void import("./wallet-connect-button.inner").then((mod) => {
+    void loadInner().then((mod) => {
       if (!cancelled) setInner(() => mod.WalletConnectButtonInner);
     });
     return () => {

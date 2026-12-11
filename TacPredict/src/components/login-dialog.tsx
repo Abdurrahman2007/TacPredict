@@ -5,6 +5,9 @@ import { LoginContext, type LoginOpenFn } from "@/components/login-context";
 
 export const useLoginDialog = () => useContext(LoginContext);
 
+/** Browser-only: undefined on the server so the wallet SDK stays out of the Worker bundle. */
+const loadBridge = import.meta.env.SSR ? undefined : () => import("./login-dynamic-bridge");
+
 /**
  * Opens official Dynamic auth UI only — no custom wallet list on our pages.
  */
@@ -13,9 +16,9 @@ export function LoginDialogProvider({ children }: { children: ReactNode }) {
   const [Bridge, setBridge] = useState<ComponentType<{ children: ReactNode }> | null>(null);
 
   useEffect(() => {
-    if (!web3Ready) return;
+    if (!web3Ready || !loadBridge) return;
     let cancelled = false;
-    void import("./login-dynamic-bridge").then((mod) => {
+    void loadBridge().then((mod) => {
       if (!cancelled) setBridge(() => mod.LoginDynamicBridge);
     });
     return () => {

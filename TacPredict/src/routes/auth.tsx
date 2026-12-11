@@ -4,6 +4,9 @@ import { useEffect, useState, type ComponentType } from "react";
 import { useWeb3Ready } from "@/components/providers/web3-ready";
 import { safeAuthNext, type AuthNext } from "@/lib/auth-config";
 
+/** Browser-only: undefined on the server so the wallet SDK stays out of the Worker bundle. */
+const loadAuthPanel = import.meta.env.SSR ? undefined : () => import("@/components/auth-panel");
+
 export const Route = createFileRoute("/auth")({
   validateSearch: (search: Record<string, unknown>) => ({ next: safeAuthNext(search["next"]) }),
   head: () => ({
@@ -24,9 +27,9 @@ function AuthPage() {
   const [Panel, setPanel] = useState<ComponentType<{ next?: AuthNext }> | null>(null);
 
   useEffect(() => {
-    if (!web3Ready) return;
+    if (!web3Ready || !loadAuthPanel) return;
     let cancelled = false;
-    void import("@/components/auth-panel").then((mod) => {
+    void loadAuthPanel().then((mod) => {
       if (!cancelled) setPanel(() => mod.AuthPanel);
     });
     return () => {
