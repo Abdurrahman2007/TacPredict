@@ -1,0 +1,29 @@
+name: diag dynamic css
+on:
+  push:
+    branches: [diag/dynamic-css]
+permissions:
+  contents: read
+jobs:
+  diag:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: TacPredict
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: TacPredict/package-lock.json
+      - run: npm ci --ignore-scripts
+      - name: Find the modal / bottom-sheet CSS in the Dynamic SDK
+        run: |
+          set +e
+          D=node_modules/@dynamic-labs/sdk-react-core
+          ls $D | head; cat $D/package.json | grep '"version"'
+          for pat in 'modal-card' 'dynamic-shadow-dom' 'dynamic-modal-' 'bottom-sheet\|bottomSheet\|bottom_sheet' 'modal-backdrop\|modal__backdrop\|overlay-card'; do
+            echo "=================== $pat"
+            grep -rhoE ".{0,260}($pat).{0,260}" $D --include=*.js --include=*.cjs --include=*.mjs --include=*.css 2>/dev/null | grep -iE "position|align|bottom|@media|translate|max-width|flex|height" | head -12
+          done
