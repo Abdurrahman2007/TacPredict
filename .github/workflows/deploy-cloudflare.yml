@@ -7,7 +7,7 @@ name: Deploy TacPredict to Cloudflare
 #   VITE_SUPABASE_PUBLISHABLE_KEY   (public publishable key, baked into the browser bundle)
 on:
   push:
-    branches: [main, development/base-usdc, fix/ssr-500, feat/onchain-trade-dynamic-ui]
+    branches: [main, development/base-usdc, fix/ssr-500, fix/auth-center-popup]
   workflow_dispatch:
 permissions:
   contents: read
@@ -24,6 +24,8 @@ jobs:
     env:
       VITE_SUPABASE_URL: https://lmqaiqvwcytmgwgwyfwx.supabase.co
       VITE_SUPABASE_PUBLISHABLE_KEY: ${{ secrets.VITE_SUPABASE_PUBLISHABLE_KEY }}
+      # Optional repo variable: the Live (non-Sandbox) Dynamic environment id. Empty = built-in default.
+      VITE_DYNAMIC_ENVIRONMENT_ID: ${{ vars.VITE_DYNAMIC_ENVIRONMENT_ID }}
       VITE_WALLETCONNECT_PROJECT_ID: ${{ vars.VITE_WALLETCONNECT_PROJECT_ID || 'ba72570e2db904ab92fdd696564a9cda' }}
       CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
       CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}

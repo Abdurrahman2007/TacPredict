@@ -61,12 +61,36 @@ const baseOnlyNetworks: EvmNetworksOverride = (dashboardNetworks) => {
   return [base ?? BASE_MAINNET];
 };
 
-/** Official modal, centred on screen with a dimmed + blurred backdrop. */
+/**
+ * Official modal, centred on screen on every device with a dimmed + blurred backdrop.
+ * Dynamic's own stylesheet turns the modal into a bottom sheet at <= 640px
+ * (`.modal{bottom:0;top:auto}`), so those rules are overridden here (SDK 5.17 class names,
+ * injected into Dynamic's shadow DOM via `cssOverrides`).
+ */
 const DYNAMIC_MODAL_CSS = `
-:host, .dynamic-shadow-dom {
-  --dynamic-modal-backdrop-background: rgba(6, 9, 13, 0.72);
-  --dynamic-modal-backdrop-filter: blur(10px);
-  --dynamic-modal-width: min(420px, calc(100vw - 24px));
+.modal-component__backdrop {
+  background: rgba(6, 9, 13, 0.72) !important;
+  -webkit-backdrop-filter: blur(10px) !important;
+  backdrop-filter: blur(10px) !important;
+}
+@media (max-width: 640px) {
+  .modal.modal {
+    top: 50% !important;
+    bottom: auto !important;
+    left: 50% !important;
+    width: calc(100vw - 24px) !important;
+    max-width: 26rem !important;
+    max-height: calc(100dvh - 24px) !important;
+    overflow-y: auto !important;
+    transform: translate(-50%, -50%) !important;
+  }
+  .modal-card.modal-card {
+    max-width: none !important;
+    border-radius: var(--dynamic-border-radius, 16px) !important;
+  }
+  .modal-card--sharp-mobile-bottom-radius.modal-card--sharp-mobile-bottom-radius:last-child {
+    border-radius: var(--dynamic-border-radius, 16px) !important;
+  }
 }
 `;
 
