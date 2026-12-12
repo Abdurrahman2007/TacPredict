@@ -18,8 +18,17 @@ export default defineConfig({
   },
   vite: {
     define: {
-      "process.env": {},
       global: "globalThis",
+    },
+    environments: {
+      // Browser-only shim for wallet SDKs. It must NOT reach the Worker (SSR) build:
+      // there `process.env["VSET_KEEPER_PRIVATE_KEY"]` etc. would compile to `{}[...]`
+      // and every server secret (keeper, Supabase service role) would read as missing.
+      client: {
+        define: {
+          "process.env": {},
+        },
+      },
     },
     plugins: [{
       name: "tacpredict-wallet-browser-builtins",

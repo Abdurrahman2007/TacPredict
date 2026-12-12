@@ -1,75 +1,203 @@
-/* Dynamic-feel auth motion */
-@keyframes tac-auth-in {
+/* /auth — premium landing behind the official Dynamic popup.
+   transform / opacity motion only; respects prefers-reduced-motion. */
+
+@keyframes tac-auth-rise {
   from {
     opacity: 0;
-    transform: translateY(10px) scale(0.985);
+    transform: translateY(14px);
   }
   to {
     opacity: 1;
-    transform: translateY(0) scale(1);
+    transform: translateY(0);
   }
 }
-@keyframes tac-auth-fade {
-  from {
-    opacity: 0;
-  }
-  to {
-    opacity: 1;
-  }
-}
-@keyframes tac-auth-shimmer {
-  0% {
-    background-position: 0% 50%;
-  }
+@keyframes tac-auth-float {
+  0%,
   100% {
-    background-position: 100% 50%;
+    transform: translate3d(0, 0, 0);
+  }
+  50% {
+    transform: translate3d(0, -10px, 0);
+  }
+}
+@keyframes tac-auth-glow {
+  0%,
+  100% {
+    opacity: 0.55;
+    transform: scale(1);
+  }
+  50% {
+    opacity: 0.9;
+    transform: scale(1.06);
   }
 }
 
-.auth-panel {
-  animation: tac-auth-in 320ms cubic-bezier(0.22, 1, 0.36, 1) both;
+.auth-stage {
+  position: relative;
+  isolation: isolate;
+  min-height: calc(100dvh - 9rem);
+  display: grid;
+  place-items: center;
+  padding: 1.25rem 0 2.5rem;
 }
-.auth-panel .auth-section {
-  animation: tac-auth-fade 280ms ease both;
+
+/* soft brand aurora behind the card */
+.auth-stage::before,
+.auth-stage::after {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  border-radius: 999px;
+  filter: blur(70px);
+  pointer-events: none;
+  animation: tac-auth-glow 7s ease-in-out infinite;
 }
-.auth-panel .auth-wallet-btn {
+.auth-stage::before {
+  width: 22rem;
+  height: 22rem;
+  top: 2%;
+  left: 50%;
+  margin-left: -17rem;
+  background: oklch(0.79 0.16 151 / 0.22);
+}
+.auth-stage::after {
+  width: 20rem;
+  height: 20rem;
+  bottom: 4%;
+  left: 50%;
+  margin-left: -1rem;
+  background: oklch(0.62 0.17 262 / 0.24);
+  animation-delay: -3.5s;
+}
+
+.auth-card {
+  position: relative;
+  width: 100%;
+  max-width: 26rem;
+  overflow: hidden;
+  border-radius: 2rem;
+  border: 1px solid rgb(255 255 255 / 0.1);
+  background:
+    linear-gradient(180deg, rgb(255 255 255 / 0.07), rgb(255 255 255 / 0.02) 38%),
+    rgb(14 20 25 / 0.82);
+  box-shadow:
+    0 40px 90px -40px rgb(0 0 0 / 0.9),
+    inset 0 1px 0 rgb(255 255 255 / 0.08);
+  animation: tac-auth-rise 520ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+.auth-card::before {
+  content: "";
+  position: absolute;
+  inset: 0 0 auto 0;
+  height: 1px;
+  background: linear-gradient(
+    90deg,
+    transparent,
+    oklch(0.79 0.16 151 / 0.7),
+    oklch(0.72 0.14 262 / 0.7),
+    transparent
+  );
+}
+
+.auth-logo-wrap {
+  position: relative;
+  width: 5.25rem;
+  height: 5.25rem;
+  margin: 0 auto;
+  display: grid;
+  place-items: center;
+  border-radius: 1.6rem;
+  border: 1px solid rgb(255 255 255 / 0.12);
+  background:
+    radial-gradient(circle at 30% 20%, rgb(255 255 255 / 0.14), transparent 60%),
+    rgb(255 255 255 / 0.04);
+  box-shadow: 0 18px 40px -22px oklch(0.79 0.16 151 / 0.7);
+  animation: tac-auth-float 6s ease-in-out infinite;
+}
+
+.auth-rise {
+  animation: tac-auth-rise 520ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+.auth-rise-1 {
+  animation-delay: 70ms;
+}
+.auth-rise-2 {
+  animation-delay: 140ms;
+}
+.auth-rise-3 {
+  animation-delay: 210ms;
+}
+.auth-rise-4 {
+  animation-delay: 280ms;
+}
+
+.auth-cta {
+  position: relative;
+  display: inline-flex;
+  width: 100%;
+  min-height: 3.25rem;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  border-radius: 999px;
+  border: 0;
+  background: linear-gradient(
+    135deg,
+    oklch(0.86 0.15 151),
+    oklch(0.78 0.14 175) 55%,
+    oklch(0.74 0.12 215)
+  );
+  color: #07130d;
+  font-size: 0.975rem;
+  font-weight: 700;
+  box-shadow:
+    0 16px 34px -16px oklch(0.79 0.16 151 / 0.75),
+    inset 0 1px 0 rgb(255 255 255 / 0.45);
   transition:
-    transform 140ms ease,
-    background 160ms ease,
-    border-color 160ms ease,
+    transform 150ms ease,
+    filter 160ms ease,
     box-shadow 180ms ease;
 }
-.auth-panel .auth-wallet-btn:hover:not(:disabled) {
+.auth-cta:hover:not(:disabled) {
+  filter: brightness(1.06);
   transform: translateY(-1px);
-  border-color: rgba(255, 255, 255, 0.28);
-  box-shadow: 0 10px 24px -16px rgba(94, 234, 154, 0.55);
 }
-.auth-panel .auth-wallet-btn:active:not(:disabled) {
+.auth-cta:active:not(:disabled) {
   transform: scale(0.985);
 }
-.auth-panel .auth-primary {
-  transition:
-    transform 140ms ease,
-    filter 160ms ease;
+.auth-cta:disabled {
+  opacity: 0.6;
 }
-.auth-panel .auth-primary:hover:not(:disabled) {
-  filter: brightness(1.05);
+
+.auth-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  border-radius: 999px;
+  border: 1px solid rgb(255 255 255 / 0.1);
+  background: rgb(255 255 255 / 0.045);
+  padding: 0.35rem 0.7rem;
+  font-size: 0.72rem;
+  font-weight: 600;
+  color: rgb(226 232 240 / 0.88);
 }
-.auth-panel .auth-primary:active:not(:disabled) {
-  transform: scale(0.98);
+
+.auth-feature {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.75rem;
+  border-radius: 1.1rem;
+  border: 1px solid rgb(255 255 255 / 0.07);
+  background: rgb(255 255 255 / 0.035);
+  padding: 0.8rem 0.9rem;
 }
-.auth-panel .auth-mode-pill {
-  transition:
-    background 180ms ease,
-    color 180ms ease,
-    transform 140ms ease;
-}
-.auth-gate-banner {
-  animation: tac-auth-in 280ms ease both;
-  border: 1px solid rgba(94, 234, 154, 0.35);
-  background: linear-gradient(120deg, rgba(94, 234, 154, 0.14), rgba(56, 189, 248, 0.1));
-  background-size: 180% 180%;
-  animation:
-    tac-auth-in 280ms ease both,
-    tac-auth-shimmer 4s linear infinite;
+
+@media (prefers-reduced-motion: reduce) {
+  .auth-stage::before,
+  .auth-stage::after,
+  .auth-logo-wrap,
+  .auth-card,
+  .auth-rise {
+    animation: none !important;
+  }
 }

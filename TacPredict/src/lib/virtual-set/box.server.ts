@@ -36,12 +36,6 @@ function draw(): number {
 }
 
 export async function grantWelcomeBox(wallet: string): Promise<BoxResult> {
-  // Welcome box credits Virtual USDC in the app. Do not send a granter-wallet transaction.
-  void wallet;
-  return { ok: false, reason: "closed" };
-}
-
-async function grantWelcomeBoxOnchain(wallet: string): Promise<BoxResult> {
   const account = getAddress(wallet);
   const key = account.toLowerCase();
   const pub = publicClient();
