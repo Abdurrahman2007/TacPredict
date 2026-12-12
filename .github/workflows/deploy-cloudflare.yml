@@ -56,21 +56,6 @@ jobs:
             echo "The build did not generate .output/cloudflare/wrangler.json" >&2
             exit 1
           fi
-      - name: Dynamic Live environment check (public SDK settings, read-only)
-        continue-on-error: true
-        run: |
-          set +e
-          ID=3d834bdf-5a57-4b06-8510-25e69c6442fc
-          for origin in https://tacpredict.fun https://example.invalid; do
-            code=$(curl -s -o /tmp/dyn.json -w "%{http_code}" -H "Origin: $origin" "https://app.dynamic.xyz/api/v0/sdk/$ID/settings")
-            echo "--- origin $origin -> HTTP $code"
-          done
-          code=$(curl -s -o /tmp/dyn.json -w "%{http_code}" -H "Origin: https://tacpredict.fun" "https://app.dynamic.xyz/api/v0/sdk/$ID/settings")
-          {
-            echo "HTTP $code (Origin tacpredict.fun)"
-            jq -c '{env: (.environmentName // .name // .environment // null), live: (.sdk.live // .live // null), providers: [(.providers // [])[] | select((.enabledAt // .enabled // null) != null) | .provider], chains: [(.chains // [])[] | {chain: .name, networks: [(.networks // [])[] | (.chainId // .networkId)]}], keys: keys}' /tmp/dyn.json 2>&1 | head -c 1500
-          } | tee /tmp/dyncheck.txt
-          printf '::notice title=Dynamic live env::%s\n' "$(sed ':a;N;$!ba;s/%/%25/g;s/\r/%0D/g;s/\n/%0A/g' /tmp/dyncheck.txt)"
       - name: Server env check (server secrets must stay readable from process.env)
         continue-on-error: true
         run: |
