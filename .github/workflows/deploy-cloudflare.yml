@@ -7,7 +7,7 @@ name: Deploy TacPredict to Cloudflare
 #   VITE_SUPABASE_PUBLISHABLE_KEY   (public publishable key, baked into the browser bundle)
 on:
   push:
-    branches: [main, development/base-usdc, fix/ssr-500]
+    branches: [main, development/base-usdc, fix/ssr-500, feat/onchain-trade-dynamic-ui]
   workflow_dispatch:
 permissions:
   contents: read
@@ -53,6 +53,17 @@ jobs:
           else
             echo "The build did not generate .output/cloudflare/wrangler.json" >&2
             exit 1
+          fi
+      - name: Server env check (server secrets must stay readable from process.env)
+        continue-on-error: true
+        run: |
+          set +e
+          echo "--- how the Worker bundle reads the keeper key"
+          grep -rhoE '.{60}VSET_KEEPER_PRIVATE_KEY.{30}' .output/server | head -5
+          if grep -rqE '\{\}\[?\.?"?VSET_KEEPER_PRIVATE_KEY' .output/server; then
+            echo "::warning title=Server env::process.env is compiled to {} in the Worker bundle"
+          else
+            echo "::notice title=Server env::process.env is left intact in the Worker bundle"
           fi
       - name: SSR smoke test (boots the built Worker locally, prints the real error)
         continue-on-error: true

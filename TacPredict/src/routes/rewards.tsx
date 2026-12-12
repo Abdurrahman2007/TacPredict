@@ -4,8 +4,13 @@ import { Check, Gift, Sparkles, Star, Zap } from "lucide-react";
 import { CHECKIN_DAYS, formatCountdown, useDailyCheckin } from "@/lib/daily-checkin";
 import { useLoginDialog } from "@/components/login-dialog";
 import { useBaseWallet } from "@/lib/onchain/use-base-wallet";
+import { useWalletAccess } from "@/hooks/use-wallet-access";
 import { Link } from "@tanstack/react-router";
-import { isPriorityWallet, useWelcomeChest } from "@/lib/rewards/welcome-chest";
+import {
+  isPriorityWallet,
+  useWelcomeChest,
+  type OnchainBoxResult,
+} from "@/lib/rewards/welcome-chest";
 import { UsdcCoin, WelcomeChestBox } from "@/components/rewards/welcome-chest";
 import { usePaperLedger } from "@/lib/paper/ledger";
 import { useTacPointsBalance } from "@/lib/tac-points";
@@ -53,6 +58,7 @@ function RewardsClient() {
   const paper = usePaperLedger();
   const tac = useTacPointsBalance();
   const auth = useProtocolUser();
+  const access = useWalletAccess("/rewards");
   const { ready, status, remaining, canClaim, claim, nextDay } = useDailyCheckin();
   const [opening, setOpening] = useState(false);
   const [burst, setBurst] = useState<number | null>(null);
@@ -77,18 +83,57 @@ function RewardsClient() {
   const showCheckin = chest.opened && !opening && burst == null;
 
   function openChest() {
+    // During a restore the wallet is about to reappear: do nothing rather
+    // than open the connect modal for an already-connected wallet. login()
+    // itself is also gated, so this is a second, belt-and-braces guard.
     if (wallet.restoring) return;
     if (!wallet.address) {
       login("/rewards");
       return;
     }
-    // Already opened once — never ask again.
     if (chest.opened || opening) return;
     setOpening(true);
     setChestError("");
-    const next = chest.open(wallet.address);
-    setBurst(next.amount);
-    window.setTimeout(() => setOpening(false), 900);
+    if (chest.onchain) {
+      // The box is granted on Base by the reward wallet; the animation plays while that transaction confirms.
+      // A connected wallet that is not verified yet is verified first (one signature), then the box opens.
+      const address = wallet.address;
+      const started = Date.now();
+      void (async () => {
+        let res: OnchainBoxResult;
+        const verified = auth.user ? ({ ok: true } as const) : await access.run();
+        if (!verified.ok) {
+          res = {
+            ok: false,
+            message: verified.message || "Verify your wallet to open the box, then tap it again",
+          };
+        } else {
+          res = await chest.openOnchain(address);
+        }
+        const wait = Math.max(0, 1200 - (Date.now() - started));
+        window.setTimeout(() => {
+          const gasFail = !res.ok && /gas|unavailable|try again later/i.test(res.message);
+          const openedNow = res.ok || gasFail;
+          if (res.ok) {
+            if (res.amount !== null) setBurst(res.amount);
+          } else if (openedNow) {
+            const next = chest.open(address);
+            setBurst(next.amount);
+          } else {
+            setChestError(res.message);
+          }
+          window.setTimeout(() => setOpening(false), openedNow ? 900 : 0);
+        }, wait);
+      })();
+      return;
+    }
+    window.setTimeout(() => {
+      const next = chest.open(wallet.address!);
+      setBurst(next.amount);
+      window.setTimeout(() => {
+        setOpening(false);
+      }, 900);
+    }, 1200);
   }
 
   const revealAmount = burst ?? chest.amount;

@@ -121,12 +121,14 @@ Everything below lives in `src/lib/virtual-set/` and is **off until `VSET_TRADIN
 
 1. Run `supabase/migration-drafts/virtual-set-v2-trading.sql` (step 1) in the Supabase SQL editor. Step 2 in the same file schedules the keeper once a minute with pg_cron.
 2. Set these Cloudflare secrets (never in git): `VSET_KEEPER_PRIVATE_KEY` (the wallet `0x1043...7515`, which is also the maker), `VSET_BOX_GRANTER_PRIVATE_KEY` (the wallet `0x0128...37E2`), `VSET_KEEPER_TRIGGER_SECRET` (any random 32+ character string, the same one used in the cron SQL). Optional: `VSET_RPC_URL` (a dedicated Base RPC is better than the public one).
-3. Fund the keeper with ETH for gas (every market costs a few cheap transactions) and with vUSDC float through `adminGrant` (50,000 is the plan). The granter needs a little ETH only.
+3. Fund the keeper with ETH for gas and with vUSDC float through `adminGrant` (50,000 is the plan). The granter needs a little ETH only. Real gas, measured on Base (Dec 2026, ~0.006 gwei): one create is ~273k gas, about $0.003, and a market nobody trades costs create + split + merge, roughly $0.005. The keeper only prepares a page somebody is looking at (3 minutes after the last look), so one 5 minute pair left open all day is about 12 markets an hour, roughly $0.06 an hour. `VSET_MAX_MARKETS_PER_HOUR` (default 30) is a hard ceiling whatever the traffic.
 4. Set `VSET_TRADING_ENABLED=1` last.
+
+**Spending rules of the keeper wallet.** Every transaction is dry-run (`eth_estimateGas`) before it is signed, so a call that would revert is never sent and costs nothing. A transaction that still reverts on chain is final: it is never sent again, the market is marked failed (`last_error` says `reverted (not retried)`), and three such reverts within an hour pause all sending until they age out. A failed market that still owes someone is handled through the Oracle void path after the resolution deadline, not by resending. Registry.create needs `openAt` in the future, so a running window opens a few seconds after the create is sent, never at "now".
 
 Each secret is checked against its fixed address, so a wrong key fails loudly instead of acting as someone else. The trigger secret only starts a keeper pass; it moves no funds.
 
-**Known limits.** One resolver (see above); the 30 second quote window is a free option for a trader faster than the feed (the spread and the per-wallet rate limit are the guard); markets with no trades are still resolved so the maker's float comes back; fee sponsorship is not built (users pay their own gas); the Workers plan must allow enough CPU time and subrequests for a keeper pass.
+**Known limits.** One resolver (see above); the 30 second quote window is a free option for a trader faster than the feed (the spread and the per-wallet rate limit are the guard); markets with no trades are not resolved: the maker merges its own untouched inventory back (one call) and only traded markets are proposed and finalized; fee sponsorship is not built (users pay their own gas); the Workers plan must allow enough CPU time and subrequests for a keeper pass.
 
 ## Not decided / not built yet
 

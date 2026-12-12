@@ -2,7 +2,7 @@ import { DynamicContextProvider } from "@dynamic-labs/sdk-react-core";
 import { EthereumWalletConnectors } from "@dynamic-labs/ethereum";
 import { DynamicWagmiConnector } from "@dynamic-labs/wagmi-connector";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import type { ReactNode } from "react";
+import type { ComponentProps, ReactNode } from "react";
 import { WagmiProvider } from "wagmi";
 import { useEnsureBaseChain } from "@/hooks/use-ensure-base-chain";
 import { useWalletSync } from "@/hooks/use-wallet-sync";
@@ -30,6 +30,46 @@ function dynamicAppLogoUrl() {
   return BRAND_LOGO_ABSOLUTE_URL;
 }
 
+type DynamicSettings = ComponentProps<typeof DynamicContextProvider>["settings"];
+type EvmNetworksOverride = Extract<
+  NonNullable<NonNullable<DynamicSettings["overrides"]>["evmNetworks"]>,
+  (...args: never[]) => unknown
+>;
+type DynamicNetwork = ReturnType<EvmNetworksOverride>[number];
+
+const BASE_CHAIN_ID = 8453;
+
+/** Base mainnet — used when the Dynamic dashboard list does not already carry it. */
+const BASE_MAINNET: DynamicNetwork = {
+  name: "Base",
+  vanityName: "Base",
+  chainId: BASE_CHAIN_ID,
+  networkId: BASE_CHAIN_ID,
+  nativeCurrency: { name: "Ether", symbol: "ETH", decimals: 18 },
+  rpcUrls: ["https://mainnet.base.org"],
+  blockExplorerUrls: ["https://basescan.org"],
+  iconUrls: ["https://app.dynamic.xyz/assets/networks/base.svg"],
+};
+
+/**
+ * Base only: whatever else is enabled in the Dynamic dashboard, the modal and
+ * wallets only ever see Base mainnet (8453). Module-level so the reference is
+ * stable — Dynamic re-initialises when this callback changes identity.
+ */
+const baseOnlyNetworks: EvmNetworksOverride = (dashboardNetworks) => {
+  const base = dashboardNetworks.find((n) => Number(n.chainId) === BASE_CHAIN_ID);
+  return [base ?? BASE_MAINNET];
+};
+
+/** Official modal, centred on screen with a dimmed + blurred backdrop. */
+const DYNAMIC_MODAL_CSS = `
+:host, .dynamic-shadow-dom {
+  --dynamic-modal-backdrop-background: rgba(6, 9, 13, 0.72);
+  --dynamic-modal-backdrop-filter: blur(10px);
+  --dynamic-modal-width: min(420px, calc(100vw - 24px));
+}
+`;
+
 type Web3ProviderProps = {
   children: ReactNode;
   queryClient: QueryClient;
@@ -49,6 +89,10 @@ export function Web3Provider({ children, queryClient }: Web3ProviderProps) {
           initialAuthenticationMode: "connect-and-sign",
           // Official Dynamic modal styles (Console theme) via shadow DOM.
           shadowDOMEnabled: true,
+          cssOverrides: DYNAMIC_MODAL_CSS,
+          // Base only (8453) — no other EVM chain is offered anywhere.
+          overrides: { evmNetworks: baseOnlyNetworks },
+          walletConnectPreferredChains: [`eip155:${BASE_CHAIN_ID}`],
           appName: "TacPredict",
           appLogoUrl: dynamicAppLogoUrl(),
         }}
