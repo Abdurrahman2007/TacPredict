@@ -9,6 +9,7 @@
 import { createPublicClient, createWalletClient, http, type Address, type Hex } from "viem";
 import { privateKeyToAccount, type PrivateKeyAccount } from "viem/accounts";
 import { base } from "viem/chains";
+import { BASE_BUILDER_DATA_SUFFIX } from "@/lib/web3/builder-code";
 import { virtualConditionalPositionsAbi } from "./abi";
 import { VIRTUAL_SET_ADDRESSES } from "./deployment.mjs";
 
@@ -81,6 +82,7 @@ export function walletClientFor(account: PrivateKeyAccount) {
     account,
     chain: base,
     transport: http(rpcUrl(), { timeout: 10_000, retryCount: 0 }),
+    dataSuffix: BASE_BUILDER_DATA_SUFFIX,
   });
 }
 

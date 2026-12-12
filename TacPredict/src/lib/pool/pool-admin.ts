@@ -18,6 +18,7 @@ import { BASE_NETWORK } from "@/lib/onchain/base";
 import { POOL_ABI_TEXT } from "./abi";
 import { POOL_CREATION_BYTECODE } from "./artifact";
 import { durationSeconds, poolAssetId, poolErrorMessage, type PoolAsset } from "./pool.mjs";
+import { BASE_BUILDER_DATA_SUFFIX } from "@/lib/web3/builder-code";
 
 const poolAbi = parseAbi(POOL_ABI_TEXT);
 /** The public deterministic deployment proxy; the existing TacPredict contracts were deployed through it too. */
@@ -33,7 +34,7 @@ async function ctx(w: WalletState) {
   const pub = createPublicClient({ chain: base, transport: custom(w.provider) });
   if ((await pub.getChainId()) !== BASE_NETWORK.id) throw Error("Switch your wallet to Base.");
   const account = w.address as Address;
-  return { pub, account, wallet: createWalletClient({ chain: base, account, transport: custom(w.provider) }) };
+  return { pub, account, wallet: createWalletClient({ chain: base, account, transport: custom(w.provider), dataSuffix: BASE_BUILDER_DATA_SUFFIX }) };
 }
 const friendly = (error: unknown) => {
   if (error instanceof Error && /^(Connect|Switch|Deploy|Enter|The contract|That)/.test(error.message)) return error;
@@ -61,14 +62,15 @@ export function predictPoolDeployment(admin: Address, treasury: Address, feeBps:
 /** Deploys UpDownPool through the deterministic proxy. The connected wallet becomes the pool admin. */
 export async function deployPool(w: WalletState, treasury: Address, feeBps: number): Promise<{ hash: Hex; address: Address }> {
   try {
-    const { pub, wallet, account } = await ctx(w);
+    const { pub, account } = await ctx(w);
     if (!Number.isInteger(feeBps) || feeBps < 0 || feeBps > 1000) throw Error("That fee is not allowed. Use 0% to 10%.");
     const plan = predictPoolDeployment(account, treasury, feeBps);
     const existing = await pub.getCode({ address: plan.address });
     if (existing && existing !== "0x") throw Error(`That contract is already deployed at ${plan.address}.`);
     const proxy = await pub.getCode({ address: CREATE2_PROXY });
     if (!proxy || proxy === "0x") throw Error("The deployment proxy is not available on this network.");
-    const hash = await wallet.sendTransaction({ to: CREATE2_PROXY, data: concat([plan.salt, plan.initCode]) });
+    const bare = createWalletClient({ chain: base, account, transport: custom(w.provider) });
+    const hash = await bare.sendTransaction({ to: CREATE2_PROXY, data: concat([plan.salt, plan.initCode]) });
     const receipt = await pub.waitForTransactionReceipt({ hash });
     if (receipt.status !== "success") throw Error("The deployment transaction failed.");
     const code = await pub.getCode({ address: plan.address });

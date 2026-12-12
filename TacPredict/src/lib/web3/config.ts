@@ -12,6 +12,7 @@ import { createConfig, createStorage, http } from "wagmi";
 import { PRIMARY_CHAIN, WALLETCONNECT_PROJECT_ID } from "./constants";
 import { farcasterWallet } from "./farcaster-wallet";
 import { preferredWallet } from "./preferred-wallet";
+import { BASE_BUILDER_DATA_SUFFIX } from "./builder-code";
 
 const memoryStorage = (() => {
   const map = new Map<string, string>();
@@ -63,6 +64,8 @@ export const wagmiConfig = createConfig({
   transports: {
     [PRIMARY_CHAIN.id]: http(),
   },
+  // Base Dashboard builder code bc_2wvy2xpi. Contracts ignore the suffix; indexers credit the app.
+  dataSuffix: BASE_BUILDER_DATA_SUFFIX,
   // Persist the connector so leaving a wallet app / backgrounding the tab
   // restores the same session instead of asking to Connect again.
   storage: createStorage({
