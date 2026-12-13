@@ -10,11 +10,13 @@
  * A database lock makes sure two runs never share the wallet's nonce.
  *
  * Spending rules (this wallet pays real ETH gas, so none of them is optional):
- *   - Nothing is created or spent for pages nobody is looking at (a page counts for HOT_MINUTES after its last look).
+ *   - Nothing is created automatically. Looking at a page spends nothing; a pair is only prepared for HOT_MINUTES after
+ *     somebody taps Buy on it.
  *   - Every transaction is simulated first. A call that would revert is never sent, so it costs nothing.
  *   - A transaction that still fails on chain is final: it is never sent again. The market is marked failed instead.
  *   - Markets nobody traded in are never resolved on chain; the maker just merges its own inventory back.
- *   - At most MAX_MARKETS_PER_HOUR markets are created per hour, and a few on-chain reverts in a row pause all sending.
+ *   - At most MAX_MARKETS_PER_HOUR (default 4) and MAX_MARKETS_PER_DAY (default 12) markets are created, and a few
+ *     on-chain reverts in a row pause all sending.
  */
 import { encodeFunctionData, parseEventLogs, type Address, type Hex } from "viem";
 import type { SupabaseClient } from "@supabase/supabase-js";
@@ -61,12 +63,13 @@ import {
   type VsetAsset,
 } from "./schedule.mjs";
 
-/** A page keeps its markets prepared this long after the last time somebody looked (the open page re-checks every 8 s). */
-const HOT_MINUTES = 3;
+/** A pair is prepared this long after somebody tapped Buy on it. Page views do not count. */
+const HOT_MINUTES = 2;
 const TX_BUDGET = 8;
 const LOCK_SECONDS = 25;
-/** Hard ceiling on markets created per hour, whoever is looking. Override with VSET_MAX_MARKETS_PER_HOUR. */
-const DEFAULT_MAX_MARKETS_PER_HOUR = 30;
+/** Hard ceilings on markets created, whoever is asking. Override with VSET_MAX_MARKETS_PER_HOUR / _PER_DAY. */
+const DEFAULT_MAX_MARKETS_PER_HOUR = 4;
+const DEFAULT_MAX_MARKETS_PER_DAY = 12;
 /** This many on-chain reverts within BREAKER_MINUTES pauses all sending until the window passes. */
 const BREAKER_REVERTS = 3;
 const BREAKER_MINUTES = 60;
@@ -344,7 +347,7 @@ async function createMarkets(ctx: Ctx, rows: MarketRow[], nowSec: number): Promi
     .sort((a, b) => a.start_at.localeCompare(b.start_at));
   for (const row of todo) {
     if (ctx.createsLeft <= 0) {
-      ctx.report.notes.push("hourly market limit reached: no new markets until it frees up");
+      ctx.report.notes.push("market limit reached (hourly/daily): no new markets until it frees up");
       return;
     }
     const startSec = secOf(row.start_at);
@@ -737,16 +740,26 @@ function maxMarketsPerHour(): number {
   return Number.isFinite(value) && value >= 1 ? Math.floor(value) : DEFAULT_MAX_MARKETS_PER_HOUR;
 }
 
-/** How many more markets may be created this hour (windows that started in the last hour or are still ahead). */
-async function createsLeftThisHour(db: SupabaseClient): Promise<number> {
-  const since = new Date(Date.now() - 3_600_000).toISOString();
+function maxMarketsPerDay(): number {
+  const value = Number(process.env["VSET_MAX_MARKETS_PER_DAY"]);
+  return Number.isFinite(value) && value >= 1 ? Math.floor(value) : DEFAULT_MAX_MARKETS_PER_DAY;
+}
+
+async function createdSince(db: SupabaseClient, ms: number): Promise<number> {
+  const since = new Date(Date.now() - ms).toISOString();
   const { count, error } = await db
     .from("vset_markets")
     .select("key", { count: "exact", head: true })
     .not("create_tx", "is", null)
     .gte("start_at", since);
-  if (error) throw dbError("hourly market count", error);
-  return Math.max(0, maxMarketsPerHour() - (count ?? 0));
+  if (error) throw dbError("market count", error);
+  return count ?? 0;
+}
+
+/** How many more markets may be created right now: the smaller of what the hourly and the daily limit still allow. */
+async function createsLeftThisHour(db: SupabaseClient): Promise<number> {
+  const [hour, day] = await Promise.all([createdSince(db, 3_600_000), createdSince(db, 86_400_000)]);
+  return Math.max(0, Math.min(maxMarketsPerHour() - hour, maxMarketsPerDay() - day));
 }
 
 /** True when several transactions reverted on chain recently: something is wrong, so stop spending until it clears. */
