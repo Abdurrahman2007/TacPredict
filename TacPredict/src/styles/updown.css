@@ -442,19 +442,24 @@
 }
 .ud-bar button {
   flex: 1;
-  min-height: 46px;
+  min-height: 52px;
   border-radius: 999px;
-  font-size: 16px;
-  font-weight: 500;
-  color: #fff;
-}
-.ud-bar button[data-side="up"] {
-  background: #bfceda;
-  color: #10191e;
-}
-.ud-bar button[data-side="down"] {
-  background: #1d2529;
+  font-size: 17px;
+  font-weight: 650;
+  letter-spacing: -0.01em;
   color: #f4f7fa;
+  background: #1c242b;
+  border: 1px solid #2c3842;
+  transition: transform 0.22s cubic-bezier(0.32, 0.72, 0, 1), background 0.22s ease;
+}
+.ud-bar button[data-side="up"],
+.ud-bar button[data-side="down"] {
+  background: #1c242b;
+  color: #f4f7fa;
+}
+.ud-bar button:active {
+  transform: scale(0.97);
+  background: #28323a;
 }
 .ud-island,
 .ud-island-inline {

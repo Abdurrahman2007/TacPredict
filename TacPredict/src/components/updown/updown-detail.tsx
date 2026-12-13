@@ -145,7 +145,7 @@ export function UpDownDetail({
 
   const remaining = state === "live" ? w.end - nowMs : state === "upcoming" ? w.start - nowMs : 0;
   const countdown = formatCountdown(remaining);
-  const title = `${poolOn ? seriesCopy.title : info.name} - ${durationLabel(minutes)}`;
+  const title = `${info.name} Up or Down · ${durationLabel(minutes)}`;
   const sameDay = dayLabel(w.start, zone) === dayLabel(w.end, zone);
   const windowText = `${dayLabel(w.start, zone)}, ${clock(w.start, zone)} – ${sameDay ? "" : `${dayLabel(w.end, zone)}, `}${clock(w.end, zone)}`;
 
@@ -297,7 +297,7 @@ export function UpDownDetail({
                   : "Reference observation; settlement follows the market rules"
               }
             >
-              Price to beat
+              Beat
             </dt>
             <dd>
               {shownBeat !== null
@@ -317,7 +317,7 @@ export function UpDownDetail({
                 ? poolOn || market
                   ? "Final price"
                   : "Last price"
-                : "Current price"}
+                : "Now"}
             </dt>
             <dd>
               {shownCurrent !== null
@@ -385,10 +385,6 @@ export function UpDownDetail({
             upCents={odds?.up ?? null}
             downCents={odds?.down ?? null}
           />
-          <StatsCard market={tradeMarket} paperVolume={formatLiq(paperVol)} />
-          <RulesCard asset={asset} minutes={minutes} market={tradeMarket} />
-          <AlsoTrading asset={asset} minutes={minutes} nowMs={nowMs} />
-          <ActivityCard market={null} />
         </>
       )}
 

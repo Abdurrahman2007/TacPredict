@@ -128,26 +128,22 @@ nav[aria-label="Mobile navigation"] {
 }
 .ud-home-card .ud-outcome-up,
 .ud-home-card .ud-outcome-down {
-  min-height: 58px !important;
-  border-radius: 20px !important;
-  font-size: 18px !important;
-  font-weight: 750 !important;
-  letter-spacing: -0.02em;
+  min-height: 52px !important;
+  border-radius: 999px !important;
+  font-size: 17px !important;
+  font-weight: 650 !important;
+  letter-spacing: -0.01em;
+  color: #f4f7fa !important;
+  background: #1c242b !important;
+  border: 1px solid #2c3842 !important;
+  box-shadow: none;
   font-variant-numeric: tabular-nums;
-  transition: transform 0.22s cubic-bezier(0.32, 0.72, 0, 1), filter 0.22s ease;
-}
-.ud-home-card .ud-outcome-up {
-  background: linear-gradient(180deg, #3ee08a, #128a4a) !important;
-  box-shadow: 0 10px 22px rgb(18 138 74 / 0.32);
-}
-.ud-home-card .ud-outcome-down {
-  background: linear-gradient(180deg, #ff6b66, #d1252b) !important;
-  box-shadow: 0 10px 22px rgb(209 37 43 / 0.32);
+  transition: transform 0.22s cubic-bezier(0.32, 0.72, 0, 1), background 0.22s ease;
 }
 .ud-home-card .ud-outcome-up:active,
 .ud-home-card .ud-outcome-down:active {
   transform: scale(0.97);
-  filter: brightness(1.05);
+  background: #28323a !important;
 }
 .tp-current {
   font-variant-numeric: tabular-nums;

@@ -324,21 +324,10 @@ export const UpDownChart = memo(function UpDownChart({
               y1={T - 6}
               y2={H - B}
               stroke="#8ea2ff"
-              strokeOpacity=".55"
+              strokeOpacity=".28"
               strokeWidth="1"
-              strokeDasharray="3 3"
+              strokeDasharray="3 4"
             />
-            <rect x={startX! + 4} y={T - 6} width="34" height="15" rx="7.5" fill="#3b6cff33" />
-            <text
-              x={startX! + 21}
-              y={T + 4.5}
-              fontSize="9"
-              fontWeight="700"
-              fill="#b9c6ff"
-              textAnchor="middle"
-            >
-              START
-            </text>
             {live && (
               <line
                 x1={lx}
@@ -354,7 +343,10 @@ export const UpDownChart = memo(function UpDownChart({
         )}
         {ticks
           .filter(
-            (t) => Math.abs(y(t) - ly) > 24 && (beat === null || Math.abs(y(t) - beatTagY) > 24),
+            (t) =>
+              !compact &&
+              Math.abs(y(t) - ly) > 24 &&
+              (beat === null || Math.abs(y(t) - beatTagY) > 24),
           )
           .map((t) => (
             <g key={t}>
@@ -380,19 +372,10 @@ export const UpDownChart = memo(function UpDownChart({
               y1={y(beat)}
               y2={y(beat)}
               stroke="#9fb0c8"
-              strokeOpacity=".8"
-              strokeWidth="1.2"
-              strokeDasharray="5 5"
+              strokeOpacity=".45"
+              strokeWidth="1"
+              strokeDasharray="4 5"
             />
-            <text
-              x={L + 2}
-              y={y(beat) - 6}
-              fontSize="10.5"
-              fill="#b8c4d9"
-              style={{ paintOrder: "stroke", stroke: "#0f161a", strokeWidth: 4 }}
-            >
-              Price to beat
-            </text>
             <rect x={W - R + 4} y={beatTagY - 9} width={R - 4} height="18" rx="9" fill="#2a333a" />
             <text x={W - R + 8} y={beatTagY + 4} fontSize="10.5" fill="#e8edf3">
               {tick(beat)}

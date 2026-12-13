@@ -153,7 +153,7 @@ function AssetCard({
           />
           <h3>{title}</h3>
         </Link>
-        {large && <CoinGeckoChart asset={asset} window={w} summary dense chartType="candles" />}
+        {large && <CoinGeckoChart asset={asset} window={w} summary dense />}
         <div className="tp-card-outcomes">
           <Link
             to="/up-down/$asset"
@@ -206,7 +206,7 @@ function AssetCard({
           Ends in {formatCountdown(w.end - nowMs)}
         </span>
       </div>
-      {large && <CoinGeckoChart asset={asset} window={w} summary dense chartType="candles" />}
+      {large && <CoinGeckoChart asset={asset} window={w} summary dense />}
 
       <div className="tp-crypto-actions">
         <Link
