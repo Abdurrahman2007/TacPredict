@@ -69,7 +69,9 @@ export async function deployPool(w: WalletState, treasury: Address, feeBps: numb
     if (existing && existing !== "0x") throw Error(`That contract is already deployed at ${plan.address}.`);
     const proxy = await pub.getCode({ address: CREATE2_PROXY });
     if (!proxy || proxy === "0x") throw Error("The deployment proxy is not available on this network.");
-    const bare = createWalletClient({ chain: base, account, transport: custom(w.provider) });
+    const provider = w.provider;
+    if (!provider) throw Error("Connect the administrator wallet first.");
+    const bare = createWalletClient({ chain: base, account, transport: custom(provider) });
     const hash = await bare.sendTransaction({ to: CREATE2_PROXY, data: concat([plan.salt, plan.initCode]) });
     const receipt = await pub.waitForTransactionReceipt({ hash });
     if (receipt.status !== "success") throw Error("The deployment transaction failed.");
