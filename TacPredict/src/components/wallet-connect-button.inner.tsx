@@ -61,17 +61,17 @@ export function WalletConnectButtonInner({ className }: { className?: string }) 
     <div className={cn("flex items-center gap-1.5", className)}>
       <Link
         to="/profile"
-        className="app-account-button inline-flex h-10 max-w-[168px] shrink-0 items-center gap-2 rounded-full border border-white/10 bg-card px-3 text-left text-foreground shadow-sm hover:bg-secondary"
+        className="app-account-button inline-flex h-12 max-w-[210px] shrink-0 items-center gap-2.5 rounded-full border border-white/12 bg-[#12181d] px-2.5 pr-3.5 text-left text-foreground shadow-[0_8px_24px_rgb(0_0_0/0.28)]"
         aria-label={`Wallet ${external}, open portfolio`}
       >
-        <span className="grid size-7 shrink-0 place-items-center rounded-full bg-primary/15 text-xs font-semibold text-primary">
+        <span className="grid size-8 shrink-0 place-items-center rounded-full bg-emerald-400/15 text-sm font-semibold text-emerald-300">
           {external!.slice(2, 3).toUpperCase()}
         </span>
         <span className="min-w-0 text-left">
-          <span className="block truncate text-xs font-semibold tabular-nums">
-            {formatBalance(ledger.balance)} Virtual USDC
+          <span className="block truncate text-[13px] font-semibold tabular-nums tracking-tight">
+            ${formatBalance(ledger.balance)}
           </span>
-          <span className="block truncate font-mono text-[10px] text-muted-foreground">
+          <span className="block truncate font-mono text-[10px] text-white/45">
             {shortenAddress(external!)}
           </span>
         </span>

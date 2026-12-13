@@ -403,10 +403,13 @@ export const UpDownChart = memo(function UpDownChart({
           candles.map((c: Candle) => {
             const width = Math.max(
               3,
-              Math.min(12, ((W - L - R) / Math.max(1, candles.length)) * 0.65),
+              Math.min(14, ((W - L - R) / Math.max(1, candles.length)) * 0.72),
             );
             const center = x(c.time);
-            const fill = c.close >= c.open ? "#34c759" : "#ff3b30";
+            const up = c.close >= c.open;
+            const fill = up ? "#30d158" : "#ff453a";
+            const bodyTop = Math.min(y(c.open), y(c.close));
+            const bodyHeight = Math.max(2.4, Math.abs(y(c.open) - y(c.close)));
             return (
               <g key={c.time}>
                 <line
@@ -415,15 +418,18 @@ export const UpDownChart = memo(function UpDownChart({
                   y1={y(c.high)}
                   y2={y(c.low)}
                   stroke={fill}
-                  strokeWidth="1.2"
+                  strokeWidth="1.6"
+                  strokeLinecap="round"
+                  opacity="0.85"
                 />
                 <rect
                   x={center - width / 2}
-                  y={Math.min(y(c.open), y(c.close))}
+                  y={bodyTop}
                   width={width}
-                  height={Math.max(1.2, Math.abs(y(c.open) - y(c.close)))}
-                  rx="1"
+                  height={bodyHeight}
+                  rx={Math.min(3, width / 2)}
                   fill={fill}
+                  opacity={up ? 0.95 : 0.88}
                 />
               </g>
             );

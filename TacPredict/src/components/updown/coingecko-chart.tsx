@@ -1,3 +1,4 @@
+import { useEffect, useRef, useState } from "react";
 import { chartView } from "@/lib/updown/chart-window.mjs";
 import { usePriceWindow } from "@/lib/updown/use-price-window";
 import {
@@ -9,6 +10,34 @@ import {
   type Win,
 } from "@/lib/updown/window.mjs";
 import { UpDownChart } from "./updown-chart";
+
+/** Eases the printed price toward the latest tick so it rises and falls instead of jumping. */
+function useSmoothPrice(target: number | null) {
+  const [shown, setShown] = useState<number | null>(target);
+  const shownRef = useRef<number | null>(target);
+  useEffect(() => {
+    if (target == null) return;
+    const from = shownRef.current;
+    if (from == null) {
+      shownRef.current = target;
+      setShown(target);
+      return;
+    }
+    const start = performance.now();
+    let frame = 0;
+    const step = (now: number) => {
+      const t = Math.min(1, (now - start) / 480);
+      const eased = 1 - (1 - t) * (1 - t) * (1 - t);
+      const next = from + (target - from) * eased;
+      shownRef.current = next;
+      setShown(next);
+      if (t < 1) frame = requestAnimationFrame(step);
+    };
+    frame = requestAnimationFrame(step);
+    return () => cancelAnimationFrame(frame);
+  }, [target]);
+  return shown;
+}
 
 /** Real source observations and live ticks. Chart data never changes locked settlement evidence. */
 export function CoinGeckoChart({
@@ -34,6 +63,7 @@ export function CoinGeckoChart({
   const last = series.at(-1);
   const reference = boundary ?? first?.price ?? null;
   const delta = deltaInfo(last?.price, reference);
+  const smoothNow = useSmoothPrice(last?.price ?? null);
   return (
     <section className="cg-chart" aria-label={`${ASSETS[asset].name} price chart`}>
       {summary && (
@@ -55,8 +85,8 @@ export function CoinGeckoChart({
           <div>
             <dt className="tp-current">Now:</dt>
             <dd className="tp-current">
-              {last ? (
-                formatUsd(last.price, asset)
+              {smoothNow != null ? (
+                formatUsd(smoothNow, asset)
               ) : pending ? (
                 <span className="tp-skel inline-block" style={{ width: 120, height: 26 }} />
               ) : (

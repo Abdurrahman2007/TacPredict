@@ -17,7 +17,9 @@ export const DISPLAY_DURATIONS = [5, 15, 30];
 /** Rolling UTC day markets on Home (BTC/ETH/SOL/BNB Yes/No). */
 export const DAY_DURATION = 1440;
 export const HOME_DURATIONS = [DAY_DURATION];
-export const ALL_DURATIONS = [...DURATIONS, DAY_DURATION];
+/** Home cards are a 10-minute window, not a full day. */
+export const HOME_MINUTES = 10;
+export const ALL_DURATIONS = [...DURATIONS, HOME_MINUTES, DAY_DURATION];
 const SLUGS = { btc: "bitcoin", eth: "ethereum", sol: "solana", bnb: "bnb" };
 
 /** Coinbase candle sizes (seconds) that exist; the largest request is 300 candles. */
