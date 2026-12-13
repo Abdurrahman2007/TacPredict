@@ -109,7 +109,7 @@ Everything below lives in `src/lib/virtual-set/` and is **off until `VSET_TRADIN
 | Piece | File | What it does |
 | --- | --- | --- |
 | Window rules | `schedule.mjs`, `market-terms.mjs` | Window grid, market terms and hashes, result rule (close above open = Up, below = Down, equal = void), box amount tiers. Pure and tested. |
-| Keeper | `keeper.server.ts` | One bounded pass: approvals, create markets ahead for watched pages, stock them (`split`), propose the result from Coinbase 1 minute candles, finalize after the 60 s challenge, pay winners with `redeemFor`, index fills. A database lock keeps one run at a time. |
+| Keeper | `keeper.server.ts` | One bounded pass: approvals, create a market **only when a user taps Buy on that window** (page views and polling never create or spend anything; at most 4 markets per hour and 12 per day by default, `VSET_MAX_MARKETS_PER_HOUR` / `VSET_MAX_MARKETS_PER_DAY`), stock it (`split`), propose the result from Coinbase 1 minute candles, finalize after the 60 s challenge, pay winners with `redeemFor`, index fills. A database lock keeps one run at a time. |
 | Quote | `quote.server.ts` | Signs one 30 second maker order bound to the asking wallet. Refuses if the market is not open, the price is missing or the maker lacks the shares / vUSDC. |
 | Trade (browser) | `wallet-trade.ts`, `trade-plan.mjs` | Approve once, fresh quote, dry-run, `fillOrder` from the user's wallet, then the server records the fill from the receipt. |
 | Box | `box.server.ts` | Picks the random $50-$500 draw and sends `grantBox` from the granter wallet. |

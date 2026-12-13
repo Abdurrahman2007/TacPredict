@@ -7,7 +7,7 @@ name: Deploy TacPredict to Cloudflare
 #   VITE_SUPABASE_PUBLISHABLE_KEY   (public publishable key, baked into the browser bundle)
 on:
   push:
-    branches: [main, development/base-usdc, fix/ssr-500, fix/auth-center-popup]
+    branches: [main, development/base-usdc, fix/ssr-500, fix/no-auto-tx]
   workflow_dispatch:
 permissions:
   contents: read
