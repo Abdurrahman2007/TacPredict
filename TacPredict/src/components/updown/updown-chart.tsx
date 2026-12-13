@@ -328,7 +328,7 @@ export const UpDownChart = memo(function UpDownChart({
               strokeWidth="1"
               strokeDasharray="3 4"
             />
-            {live && (
+            {false && live && (
               <line
                 x1={lx}
                 x2={lx}
@@ -342,12 +342,7 @@ export const UpDownChart = memo(function UpDownChart({
           </g>
         )}
         {ticks
-          .filter(
-            (t) =>
-              !compact &&
-              Math.abs(y(t) - ly) > 24 &&
-              (beat === null || Math.abs(y(t) - beatTagY) > 24),
-          )
+          .filter(() => false)
           .map((t) => (
             <g key={t}>
               <line

@@ -61,7 +61,6 @@ export function UpDownDetail({
   loadedAt: number;
   initialSide?: "up" | "down" | undefined;
 }) {
-  const [chartType, setChartType] = useState<"line" | "candles">("line");
   const info = ASSETS[asset];
   const nowMs = useNow(loadedAt);
   const zone = useTimeZone();
@@ -339,7 +338,7 @@ export function UpDownDetail({
       <CoinGeckoChart
         asset={asset}
         window={w}
-        chartType={chartType}
+        chartType="line"
         evidence={
           poolOn
             ? { points: priceFeed.series, beat: poolBeat, source: "Reported round reference" }
@@ -356,8 +355,6 @@ export function UpDownDetail({
         candles={poolOn || !market ? undefined : split ? history.data?.candles : candles}
         gran={((split ? history.data?.granularity : spot.data?.granularity) ?? 60) * 1000}
         pastCount={pastCountFor(minutes)}
-        chartType={chartType}
-        onToggleChart={() => setChartType((t) => (t === "line" ? "candles" : "line"))}
       />
 
       {poolOn && poolConfig.data ? (
