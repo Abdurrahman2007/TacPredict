@@ -7,7 +7,7 @@ export const ASSETS: Record<
 export const ASSET_KEYS: readonly UpDownAsset[];
 export const DISPLAY_DURATIONS: readonly number[];
 export const DURATIONS: readonly number[];
-export const DAY_DURATION: number;
+export const DAY_DURATION: 1440;
 export const HOME_DURATIONS: readonly number[];
 export const ALL_DURATIONS: readonly number[];
 export type Candle = { time: number; open: number; high: number; low: number; close: number };

@@ -1,14 +1,48 @@
 /**
- * One SIWE attempt per wallet per browser tab session.
- * Survives brief wagmi disconnect flaps so the app never re-prompts verify
- * after the person already signed (or rejected) once this session.
+ * Persistent SIWE attempt + last-connected wallet across reloads.
+ * Refresh must never wipe a known wallet or re-prompt Connect.
  */
-const KEY = "tac-siwe-attempted-v1";
+const KEY = "tac-siwe-attempted-v2";
+const LAST_WALLET_KEY = "tac-last-connected-wallet-v1";
 const EVENT = "tac-siwe-attempt";
+
+function readStorage(key) {
+  try {
+    return localStorage.getItem(key) ?? sessionStorage.getItem(key);
+  } catch {
+    return null;
+  }
+}
+
+function writeStorage(key, value) {
+  try {
+    localStorage.setItem(key, value);
+  } catch {
+    /* ignore */
+  }
+  try {
+    sessionStorage.setItem(key, value);
+  } catch {
+    /* ignore */
+  }
+}
+
+function removeStorage(key) {
+  try {
+    localStorage.removeItem(key);
+  } catch {
+    /* ignore */
+  }
+  try {
+    sessionStorage.removeItem(key);
+  } catch {
+    /* ignore */
+  }
+}
 
 function read() {
   try {
-    const raw = sessionStorage.getItem(KEY);
+    const raw = readStorage(KEY);
     if (!raw) return new Set();
     const list = JSON.parse(raw);
     return new Set(Array.isArray(list) ? list.filter((x) => typeof x === "string") : []);
@@ -18,11 +52,7 @@ function read() {
 }
 
 function write(set) {
-  try {
-    sessionStorage.setItem(KEY, JSON.stringify([...set]));
-  } catch {
-    /* private mode */
-  }
+  writeStorage(KEY, JSON.stringify([...set]));
   if (typeof window !== "undefined") {
     window.dispatchEvent(new Event(EVENT));
   }
@@ -40,7 +70,7 @@ export function markSiweAttempt(address) {
   write(set);
 }
 
-/** Only for an explicit Log Out — never on wagmi reconnect flaps. */
+/** Only for an explicit Log Out — never on wagmi reconnect flaps or page refresh. */
 export function clearSiweAttempt(address) {
   if (!address) return;
   const set = read();
@@ -56,4 +86,18 @@ export function subscribeSiweAttempts(cb) {
     window.removeEventListener(EVENT, cb);
     window.removeEventListener("storage", cb);
   };
+}
+
+export function readLastConnectedWallet() {
+  const value = readStorage(LAST_WALLET_KEY);
+  return value && /^0x[a-fA-F0-9]{40}$/.test(value) ? value : null;
+}
+
+export function writeLastConnectedWallet(address) {
+  if (!address || !/^0x[a-fA-F0-9]{40}$/.test(address)) return;
+  writeStorage(LAST_WALLET_KEY, address);
+}
+
+export function clearLastConnectedWallet() {
+  removeStorage(LAST_WALLET_KEY);
 }

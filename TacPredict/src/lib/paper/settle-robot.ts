@@ -1,8 +1,7 @@
 /**
  * Client paper settlement robot.
  * Settles short windows (5/15/30) and rolling UTC 24h (1440) day markets.
- * Correct side gets Virtual USDC automatically when the window ends; the next day
- * window opens on the UTC clock.
+ * Correct side gets Virtual USDC automatically when the window ends; the next day window opens on the UTC clock.
  * Virtual USDC paper ledger only — no Mainnet / no chain broadcast.
  */
 import {
@@ -14,8 +13,7 @@ import {
 import { paperOutcome } from "@/lib/paper/feed-v1-quote";
 import { settlePaperMarket } from "@/lib/paper/ledger";
 
-const SHORT = [5, 15, 30] as const;
-const SETTLE_DURATIONS = [...SHORT, DAY_DURATION] as const;
+const SETTLE_DURATIONS = [5, 15, 30, DAY_DURATION] as const;
 const OPEN_KEY = "tac-paper-open-v1";
 
 type OpenMap = Record<string, number>;

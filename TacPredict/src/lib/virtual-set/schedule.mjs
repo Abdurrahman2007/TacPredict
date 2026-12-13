@@ -17,10 +17,18 @@ export const VSET_PRODUCTS = Object.freeze({
   bnb: "BNB-USD",
 });
 
-/** How many windows ahead of the current one stay prepared, per window length. */
-export const WINDOWS_AHEAD = Object.freeze({ 5: 2, 15: 1 });
-/** Seconds between sending the create transaction and the market opening, so it can never open in the past. */
-export const OPEN_LEAD_SEC = 12;
+/** How many windows ahead of the current one are planned, per window length. Planning is free; creating is not. */
+export const WINDOWS_AHEAD = Object.freeze({ 5: 1, 15: 1 });
+/**
+ * A future window is only created (the only part that costs gas) when it starts within this many seconds, so a page
+ * somebody leaves open never makes the keeper build markets minutes ahead of anyone looking at them.
+ */
+export const PREP_AHEAD_SEC = 75;
+/**
+ * Seconds between sending the create transaction and the market opening. Registry.create reverts when openAt is
+ * already in the past, so this must outlast the time the transaction needs to land (Base blocks are ~0.2 s).
+ */
+export const OPEN_LEAD_SEC = 6;
 /**
  * The market opens this many seconds before its window starts, so the maker can stock it with shares before the
  * first trade. Quotes still wait for the window start, because the price to beat only exists from then.
@@ -32,6 +40,20 @@ export const PROPOSE_DELAY_SEC = 5;
 export const RESOLUTION_WINDOW_SEC = 3600;
 /** No new quotes in the final seconds: the order could not land before the market closes. */
 export const QUOTE_CUTOFF_SEC = 3;
+
+/**
+ * When a market created right now opens: a little before its window starts, but never earlier than the create
+ * transaction can land. A window that is already running opens `OPEN_LEAD_SEC` from now (never "now": that is the
+ * past by the time the transaction is mined, and the Registry rejects it).
+ */
+export function openAtFor(startSec, nowSec) {
+  return Math.max(startSec - PRE_OPEN_SEC, nowSec + OPEN_LEAD_SEC);
+}
+
+/** True when a window is running, or starts soon enough that it is worth paying gas to create it now. */
+export function worthPreparing(startSec, nowSec) {
+  return startSec - nowSec <= PREP_AHEAD_SEC;
+}
 
 const KEY_PATTERN = /^reference-(bitcoin|ethereum|solana|bnb)-(\d{10,13})-(5|15)$/;
 
@@ -71,7 +93,7 @@ export function plannedWindows(nowSec, asset, minutes) {
   for (let i = 0; i <= ahead; i += 1) {
     const startSec = first + i * span;
     const endSec = startSec + span;
-    const openAtSec = Math.max(startSec - PRE_OPEN_SEC, nowSec + OPEN_LEAD_SEC);
+    const openAtSec = openAtFor(startSec, nowSec);
     // Not worth opening when almost nothing is left of the window.
     if (endSec - Math.max(startSec, openAtSec) < 45) continue;
     out.push({ key: marketKey(asset, startSec * 1000, minutes), asset, minutes, startSec, endSec, openAtSec });

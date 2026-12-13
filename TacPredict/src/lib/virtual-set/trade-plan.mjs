@@ -88,8 +88,8 @@ export function reasonText(reason) {
 export function errorText(error) {
   if (isRejection(error)) return "Cancelled in your wallet";
   const message = String(error && typeof error === "object" && "message" in error ? error.message : error ?? "");
-  if (/insufficient funds|exceeds the balance|gas required exceeds/i.test(message))
-    return "Not enough ETH on Base for network fees";
+  if (/insufficient funds|exceeds the balance|gas required exceeds|Add a little ETH/i.test(message))
+    return "Deposit a little ETH on Base (~$0.05+) then tap Buy again — gas is tiny on Base";
   if (/expired|Order expired/i.test(message)) return "That price expired — try again";
   if (/Insufficient|balance|allowance/i.test(message)) return "Not enough Virtual USDC";
   if (/execution reverted|reverted/i.test(message)) return "The price moved — try again";

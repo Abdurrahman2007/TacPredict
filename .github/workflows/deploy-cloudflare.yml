@@ -7,7 +7,7 @@ name: Deploy TacPredict to Cloudflare
 #   VITE_SUPABASE_PUBLISHABLE_KEY   (public publishable key, baked into the browser bundle)
 on:
   push:
-    branches: [main, development/base-usdc]
+    branches: [main, development/base-usdc, fix/ssr-500, fix/no-auto-tx]
   workflow_dispatch:
 permissions:
   contents: read
@@ -24,6 +24,8 @@ jobs:
     env:
       VITE_SUPABASE_URL: https://lmqaiqvwcytmgwgwyfwx.supabase.co
       VITE_SUPABASE_PUBLISHABLE_KEY: ${{ secrets.VITE_SUPABASE_PUBLISHABLE_KEY }}
+      # Optional repo variable: the Live (non-Sandbox) Dynamic environment id. Empty = built-in default.
+      VITE_DYNAMIC_ENVIRONMENT_ID: ${{ vars.VITE_DYNAMIC_ENVIRONMENT_ID }}
       VITE_WALLETCONNECT_PROJECT_ID: ${{ vars.VITE_WALLETCONNECT_PROJECT_ID || 'ba72570e2db904ab92fdd696564a9cda' }}
       CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
       CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
@@ -54,6 +56,35 @@ jobs:
             echo "The build did not generate .output/cloudflare/wrangler.json" >&2
             exit 1
           fi
+      - name: Server env check (server secrets must stay readable from process.env)
+        continue-on-error: true
+        run: |
+          set +e
+          echo "--- how the Worker bundle reads the keeper key"
+          grep -rhoE '.{60}VSET_KEEPER_PRIVATE_KEY.{30}' .output/server | head -5
+          if grep -rqE '\{\}\[?\.?"?VSET_KEEPER_PRIVATE_KEY' .output/server; then
+            echo "::warning title=Server env::process.env is compiled to {} in the Worker bundle"
+          else
+            echo "::notice title=Server env::process.env is left intact in the Worker bundle"
+          fi
+      - name: SSR smoke test (boots the built Worker locally, prints the real error)
+        continue-on-error: true
+        run: |
+          set +e
+          npx --yes wrangler@4 dev --local --port 8787 --config "${{ steps.config.outputs.path }}" \
+            --var SUPABASE_URL:https://lmqaiqvwcytmgwgwyfwx.supabase.co \
+            --var SUPABASE_PUBLISHABLE_KEY:"$VITE_SUPABASE_PUBLISHABLE_KEY" > /tmp/dev.log 2>&1 &
+          for i in $(seq 1 40); do
+            sleep 3
+            code=$(curl -s -o /tmp/body.html -w "%{http_code}" http://127.0.0.1:8787/ || true)
+            echo "try $i -> $code"
+            if [ "$code" != "000" ]; then break; fi
+          done
+          echo "=== HTTP $code"; head -c 1500 /tmp/body.html; echo
+          for path in /auth /rewards /api/v2/keeper; do echo "--- $path"; curl -s -o /dev/null -w "%{http_code}\n" "http://127.0.0.1:8787$path" || true; done
+          echo "=== worker log (last 120 lines)"; sed 's/\x1b\[[0-9;]*m//g' /tmp/dev.log | tail -120
+          { echo "HTTP $code"; sed 's/\x1b\[[0-9;]*m//g' /tmp/dev.log | grep -iE "error|cannot|not defined|undefined|window|document|failed" | head -12; } | head -c 3000 > /tmp/smoke.txt
+          printf '::notice title=SSR smoke::%s\n' "$(sed ':a;N;$!ba;s/%/%25/g;s/\r/%0D/g;s/\n/%0A/g' /tmp/smoke.txt)"
       - name: Validate the Worker bundle (no credentials, no upload)
         run: |
           npx --yes wrangler@4 deploy --dry-run --name tacpredict-app --config "${{ steps.config.outputs.path }}" 2>&1 | tee /tmp/dryrun.txt

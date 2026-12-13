@@ -103,7 +103,7 @@ async function waitForSponsoredHash(
   callsId: string,
 ): Promise<Hex | null> {
   const started = Date.now();
-  while (Date.now() - started < 90_000) {
+  while (Date.now() - started < 45_000) {
     try {
       const status = (await wallet.request({
         method: "wallet_getCallsStatus",
@@ -126,15 +126,19 @@ async function waitForSponsoredHash(
         code === "REVERTED";
       if (failed) return null;
       const hash = status?.receipts?.find((r) => r.transactionHash)?.transactionHash;
-      if (done && hash) {
-        await pub.waitForTransactionReceipt({ hash, timeout: 60_000 }).catch(() => null);
+      // Return as soon as we have a hash — Base confirms in ~2s; don't block on a second wait.
+      if (hash) {
+        if (done) {
+          void pub
+            .waitForTransactionReceipt({ hash, timeout: 20_000, pollingInterval: 400 })
+            .catch(() => null);
+        }
         return hash;
       }
-      if (hash) return hash;
     } catch {
       /* keep polling */
     }
-    await new Promise((r) => setTimeout(r, 1_200));
+    await new Promise((r) => setTimeout(r, 350));
   }
   return null;
 }

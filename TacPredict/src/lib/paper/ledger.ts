@@ -179,7 +179,10 @@ function subscribe(cb: () => void) {
   };
 }
 
-export function usePaperLedger(): Ledger & {
+export function usePaperLedger(opts?: {
+  /** Use the local paper ledger even when on-chain trading is on (windows that do not trade on chain). */
+  paperOnly?: boolean;
+}): Ledger & {
   buy: (input: {
     marketId: string;
     title: string;
@@ -197,7 +200,7 @@ export function usePaperLedger(): Ledger & {
     () => (chain.portfolio ? onchainToLedger(chain.portfolio) : EMPTY_ONCHAIN_LEDGER),
     [chain.portfolio],
   );
-  const onchain = chain.enabled;
+  const onchain = chain.enabled && !opts?.paperOnly;
   const ledger = onchain ? chainLedger : paper;
 
   const buy = useCallback(

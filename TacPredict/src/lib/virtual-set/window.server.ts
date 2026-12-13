@@ -1,7 +1,9 @@
 /**
  * Status of one Up/Down window for the trade sheet: is on-chain trading switched on, is this window one that trades on
- * chain, and is its market ready for a quote. Looking at a window also marks the page as "watched" so the keeper
- * prepares its markets (and spends nothing for pages nobody is on).
+ * chain, and is its market ready for a quote.
+ *
+ * Looking at a window NEVER spends gas: no market is created, stocked or nudged because somebody opened or refreshed a
+ * page. A market is only created when a person taps Buy on it (`awaitKeeper`), and that is capped hard (keeper.server.ts).
  */
 import { marketByKey, markHot, vdb } from "./db.server";
 import { keeperTick } from "./keeper.server";
@@ -23,12 +25,10 @@ export type OnchainWindow = {
 
 export const onchainEnabled = () => process.env["VSET_TRADING_ENABLED"] === "1" && vsetServerConfigured();
 
-let lastNudge = 0;
 let nudgeInFlight: Promise<void> | null = null;
 
 function runKeeper(): Promise<void> {
   if (nudgeInFlight) return nudgeInFlight;
-  lastNudge = Date.now();
   nudgeInFlight = keeperTick()
     .then((report) => {
       if (report.errors.length || report.skipped)
@@ -74,7 +74,8 @@ export async function onchainWindow(input: {
   if (!isVsetPair(input.asset, input.minutes) || !parseMarketKey(key)) return { ...off, enabled: true };
 
   const db = await vdb();
-  await markHot(db, input.asset, input.minutes);
+  // Only a tap (awaitKeeper) marks the pair as wanted. A page view or a poll must never cost gas.
+  if (input.awaitKeeper) await markHot(db, input.asset, input.minutes);
   const nowSec = Math.floor(Date.now() / 1000);
   const endSec = input.start / 1000 + input.minutes * 60;
   if (nowSec >= endSec) return { ...off, enabled: true, supported: true, reason: "ended", key };
@@ -108,27 +109,25 @@ export async function onchainWindow(input: {
         if (!stillNeeds) break;
         await new Promise<void>((resolve) => setTimeout(resolve, 700));
       }
-    } else if (Date.now() - lastNudge >= 1_500 || nudgeInFlight) {
-      // Soft poll: kick the keeper but do not hold every 2s refetch for many seconds.
-      void runKeeper();
-      if (nudgeInFlight) {
-        await Promise.race([
-          nudgeInFlight,
-          new Promise<void>((resolve) => setTimeout(resolve, 1_200)),
-        ]);
-        row = await marketByKey(db, key);
-        blocker = quoteBlocker(row, Math.floor(Date.now() / 1000));
-      }
     }
+    // No else: a passive look (page view, poll, opening the sheet) does not touch the keeper at all.
   }
 
   // The price to beat is fetched at quote time, so a missing strike alone does not hold the window back.
   const ready = blocker === null || blocker === "no_strike";
+  // "idle": nothing exists for this window yet and nothing is happening — it opens when somebody taps Buy.
+  const idleReason = !input.awaitKeeper && (blocker === "no_market" || blocker === "not_created");
   return {
     enabled: true,
     supported: true,
     ready,
-    reason: ready ? null : blocker === "no_market" || blocker === "not_created" ? "preparing" : blocker,
+    reason: ready
+      ? null
+      : idleReason
+        ? "idle"
+        : blocker === "no_market" || blocker === "not_created"
+          ? "preparing"
+          : blocker,
     key,
     marketId: row?.market_id ?? null,
   };

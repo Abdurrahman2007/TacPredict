@@ -139,3 +139,62 @@ export async function changeAdminRole(actorId: string, targetId: string, makeAdm
   if (result.error) throw Error("Could not change the admin role.");
   await audit(actorId, makeAdmin ? "ADMIN_ROLE_GRANTED" : "ADMIN_ROLE_REVOKED", targetId);
 }
+
+/** Full account edit from the admin users panel. */
+export async function updateUserAccount(
+  actorId: string,
+  input: {
+    userId: string;
+    email?: string | undefined;
+    password?: string | undefined;
+    displayName?: string | undefined;
+    ban?: boolean | undefined;
+    admin?: boolean | undefined;
+  },
+) {
+  const { data, error: readError } = await supabaseAdmin.auth.admin.getUserById(input.userId);
+  if (readError || !data.user) throw Error("User not found.");
+
+  if (input.ban !== undefined) {
+    await changeSuspension(actorId, input.userId, input.ban);
+  }
+  if (input.admin !== undefined) {
+    await changeAdminRole(actorId, input.userId, input.admin);
+  }
+
+  const patch: {
+    email?: string;
+    password?: string;
+    user_metadata?: Record<string, unknown>;
+    email_confirm?: boolean;
+  } = {};
+  if (input.email && input.email !== data.user.email) {
+    patch.email = input.email.trim().toLowerCase();
+    patch.email_confirm = true;
+  }
+  if (input.password) patch.password = input.password;
+  if (input.displayName !== undefined) {
+    patch.user_metadata = {
+      ...(data.user.user_metadata ?? {}),
+      display_name: input.displayName,
+    };
+  }
+  if (Object.keys(patch).length > 0) {
+    const { error } = await supabaseAdmin.auth.admin.updateUserById(input.userId, patch);
+    if (error) throw Error(error.message || "Could not update account.");
+    await audit(actorId, "ADMIN_USER_UPDATED", input.userId);
+  }
+
+  const refreshed = await supabaseAdmin.auth.admin.getUserById(input.userId);
+  return {
+    ok: true as const,
+    user: {
+      id: refreshed.data.user?.id ?? input.userId,
+      email: refreshed.data.user?.email ?? null,
+      displayName:
+        (refreshed.data.user?.user_metadata as { display_name?: string } | undefined)?.display_name ??
+        null,
+      banned: isBanned(refreshed.data.user?.banned_until ?? null),
+    },
+  };
+}

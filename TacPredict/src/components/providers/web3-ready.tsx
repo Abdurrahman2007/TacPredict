@@ -1,6 +1,6 @@
 import { createContext, useContext } from "react";
 
-/** True only after Wagmi + RainbowKit providers have mounted on the client. */
+/** True only after Dynamic + Wagmi providers have mounted on the client. */
 export const Web3ReadyContext = createContext(false);
 
 export function useWeb3Ready() {

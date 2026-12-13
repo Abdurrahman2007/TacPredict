@@ -5,7 +5,7 @@ import { shortAddress } from "@/lib/onchain/base";
 import { useLoginDialog } from "./login-dialog";
 import { Link } from "@tanstack/react-router";
 
-/** Opens RainbowKit wallets-only modal; shows short address when connected. */
+/** Opens Dynamic auth UI; shows short address when connected. */
 export function ConnectWallet({ className }: { className?: string }) {
   const wallet = useBaseWallet();
   const login = useLoginDialog();

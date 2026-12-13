@@ -1,14 +1,14 @@
 /* Portfolio — Coinbase / Robinhood inspired dark ledger */
 .pf.pf-pro {
-  --pf-bg: #0b0d10;
-  --pf-surface: #14171c;
-  --pf-line: #272c34;
-  --pf-text: #f5f7fa;
-  --pf-muted: #9aa3af;
+  --pf-bg: #070b16;
+  --pf-surface: #10182a;
+  --pf-line: #24304a;
+  --pf-text: #f4f7ff;
+  --pf-muted: #93a0bb;
   --pf-up: #3dd68c;
-  --pf-down: #f07178;
-  --pf-blue: #4c8dff;
-  max-width: 720px;
+  --pf-down: #ff7b86;
+  --pf-blue: #7eb6ff;
+  max-width: 760px;
   margin: 0 auto;
   padding: 8px 16px 40px;
   color: var(--pf-text);
@@ -61,7 +61,16 @@
 }
 
 .pf-pro-hero {
-  padding: 8px 2px 4px;
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 18px 18px 16px;
+  border-radius: 18px;
+  background:
+    radial-gradient(90% 120% at 0% 0%, #1d4ed833, transparent 55%),
+    var(--pf-surface);
+  border: 1px solid var(--pf-line);
 }
 
 .pf-pro-equity {
@@ -75,10 +84,20 @@
 
 .pf-pro-pnl {
   margin: 0;
-  font-size: 15px;
-  font-weight: 650;
+  display: grid;
+  justify-items: end;
+  gap: 2px;
+  font-size: 18px;
+  font-weight: 700;
   color: var(--pf-muted);
   font-variant-numeric: tabular-nums;
+}
+.pf-pro-pnl span {
+  font-size: 11px;
+  font-weight: 650;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--pf-muted);
 }
 .pf-pro-pnl.up {
   color: var(--pf-up);
@@ -161,8 +180,8 @@
   transform: scale(0.98);
 }
 .pf-pro-btn.primary {
-  background: #fff;
-  color: #0b0d10;
+  background: #e8f1ff;
+  color: #07101f;
 }
 .pf-pro-btn.ghost {
   background: transparent;
@@ -176,7 +195,7 @@
 .pf-pro-book {
   border: 1px solid var(--pf-line);
   border-radius: 18px;
-  background: var(--pf-surface);
+  background: #0c1322;
   overflow: hidden;
 }
 
@@ -329,10 +348,10 @@
   text-align: center;
 }
 .pf-pro-empty b {
-  font-size: 32px;
-  font-weight: 750;
-  color: rgba(245, 247, 250, 0.28);
-  letter-spacing: -0.03em;
+  font-size: 16px;
+  font-weight: 650;
+  color: var(--pf-text);
+  letter-spacing: -0.02em;
 }
 .pf-pro-empty a {
   color: var(--pf-blue);

@@ -9,9 +9,8 @@ import { useProtocolUser } from "@/lib/protocol/use-auth-user";
 import { showWalletNotice } from "@/lib/wallet-notice";
 
 /**
- * One answer to "can this person use wallet features yet?" for every page.
- * `run()` opens the connect modal only when no wallet is connected. A connected wallet that has no
- * session yet gets a single sign-in signature instead, never another connect prompt.
+ * On-chain gate: email/Google alone is not enough — a wallet must be connected.
+ * `run()` opens Dynamic's official auth UI when no wallet is linked.
  */
 export function useWalletAccess(next: AuthNext = "/") {
   const wallet = useBaseWallet();
@@ -19,23 +18,16 @@ export function useWalletAccess(next: AuthNext = "/") {
   const login = useLoginDialog();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
-  // While wagmi is still restoring a stored connection, the wallet is
-  // neither "connected" nor "disconnected" yet. Treat it as its own state:
-  // run() must open neither the connect modal nor a signature request,
-  // and buttons must show a neutral loading label instead of "Connect".
   const restoring = wallet.restoring;
   const state = walletAccess({ address: wallet.address, signedIn: Boolean(auth.user) });
   const { provider, address, chainId } = wallet;
 
-  /**
-   * Signs the connected wallet in when it has no session yet. `ok` is true when the wallet ends up signed in (or
-   * already was); otherwise `message` says why (empty when nothing went wrong, e.g. the connect modal opened).
-   */
   const run = useCallback(async (): Promise<{ ok: true } | { ok: false; message: string }> => {
     setError("");
     if (restoring) return { ok: false, message: "" };
     if (state === "connect") {
-      login(next);
+      // Email/Google users hit forceWallet so they must link a wallet before trading.
+      login(next, { forceWallet: Boolean(auth.user) });
       return { ok: false, message: "" };
     }
     if (state !== "verify") return { ok: true };
@@ -60,7 +52,7 @@ export function useWalletAccess(next: AuthNext = "/") {
     } finally {
       setBusy(false);
     }
-  }, [restoring, state, provider, address, chainId, login, next]);
+  }, [restoring, state, provider, address, chainId, login, next, auth.user]);
 
   return {
     state,

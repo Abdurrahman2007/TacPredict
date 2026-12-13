@@ -3,7 +3,6 @@ import { Link } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
 import type { Market } from "@/domain/markets/types";
 import { NativeActivity } from "@/components/native-market-data";
-import { useLoginDialog } from "@/components/login-dialog";
 import { useNativePortfolio } from "@/lib/protocol/portfolio";
 import { useProtocolUser } from "@/lib/protocol/use-auth-user";
 import { usdcShort, sharesShort, volumeText } from "@/lib/protocol/display.mjs";
@@ -26,13 +25,6 @@ import {
 import { VirtualPortfolio } from "@/components/virtual/virtual-portfolio";
 import { cryptoLogoUrl } from "@/lib/crypto-logo";
 import { usePaperLedger } from "@/lib/paper/ledger";
-import { sharesToAtomic } from "@/lib/virtual-set/trade-plan.mjs";
-import { executeOnchainTrade } from "@/lib/virtual-set/wallet-trade";
-import {
-  useOnchainWindow,
-  useOptionalWallet,
-  useRefreshOnchain,
-} from "@/lib/virtual-set/use-onchain";
 
 function MyPositions({ market }: { market: Market }) {
   const [tab, setTab] = useState<"positions" | "history">("positions");
@@ -127,11 +119,6 @@ function PaperPositionsBlock({
   const [popup, setPopup] = useState("");
   const [busy, setBusy] = useState(false);
   const ledger = usePaperLedger();
-  const wallet = useOptionalWallet();
-  const openLogin = useLoginDialog();
-  const onchain = useOnchainWindow(marketId);
-  const refreshChain = useRefreshOnchain();
-  const chainMode = onchain.enabled && onchain.supported;
   const zone = useTimeZone();
   const open = ledger.positions.filter((p) => p.marketId === marketId);
   const history = ledger.trades.filter((t) => t.marketId === marketId).slice(0, 20);
@@ -231,7 +218,6 @@ function PaperPositionsBlock({
                     type="button"
                     className="tp-pos-sell"
                     data-confirm={confirm === p.id || undefined}
-                    disabled={busy || (chainMode && onchain.supported === false)}
                     onClick={() => void sell(p.id)}
                   >
                     {confirm === p.id

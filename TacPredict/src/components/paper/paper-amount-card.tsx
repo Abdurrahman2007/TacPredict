@@ -9,6 +9,7 @@ import { useOnchainWindow, useOptionalWallet, useRefreshOnchain } from "@/lib/vi
 /** Short button text for a window that cannot take a trade yet (reason comes from the server). */
 function waitLabel(reason: string | null, loading: boolean, canRetry: boolean) {
   if (loading) return "Loading…";
+  if (reason === "idle") return "Tap to open market";
   if (reason === "not_open") return "Opens soon";
   if (reason === "closing" || reason === "ended") return "Closed";
   // Retry can revive a failed create/stock while the window still has time left.
@@ -41,13 +42,13 @@ export function PaperAmountCard({
   tradingAllowed?: boolean;
   settlementNote?: string;
 }) {
-  const ledger = usePaperLedger();
   const wallet = useOptionalWallet();
   const openLogin = useLoginDialog();
   const onchain = useOnchainWindow(market.id);
   const refreshChain = useRefreshOnchain();
-  // On-chain mode only for 5m/15m. A 24h Yes/No window stays on the paper ledger.
+  // On-chain mode only for 5m/15m. A 24h Yes/No window stays on the paper ledger (gas-free, labelled paper).
   const chainMode = onchain.enabled && onchain.supported;
+  const ledger = usePaperLedger({ paperOnly: !chainMode });
   const chainBlocked = false;
   const needsWallet = chainMode && onchain.supported && !wallet?.address;
   const waiting = chainMode && onchain.supported && !onchain.ready;
@@ -71,27 +72,7 @@ export function PaperAmountCard({
     return () => window.clearTimeout(timer);
   }, [waiting, market.id]);
 
-  // Kick create/stock as soon as the sheet opens — don't wait for the user to discover retry.
-  useEffect(() => {
-    if (!chainMode || !onchain.supported || onchain.ready) return;
-    const reason = onchain.reason;
-    if (reason === "not_open" || reason === "closing" || reason === "ended" || reason === "market_failed")
-      return;
-    let cancelled = false;
-    void (async () => {
-      try {
-        await onchain.prepare();
-      } catch {
-        /* poll + retry button still cover this */
-      }
-      if (cancelled) return;
-    })();
-    return () => {
-      cancelled = true;
-    };
-    // Only re-run when the window id changes; prepare itself updates readiness via refetch.
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- intentional one-shot per market window
-  }, [chainMode, onchain.supported, market.id]);
+  // Nothing is prepared just because the sheet is open: a market is only opened when the user taps Buy.
   const outcome = market.outcomes.find((o) => o.id === selected) ?? market.outcomes[0];
   const priceCents = outcome && outcome.probabilityKnown !== false ? outcome.probability : null;
   const expired =
@@ -423,11 +404,13 @@ export function PaperAmountCard({
                 ? "This window could not open on Base — wait for the next 5 or 15 min window, or tap retry."
                 : onchain.reason === "not_open"
                   ? "Window opens at the start time — Buy unlocks automatically."
-                  : prepStuck
-                    ? "Still setting up — tap the button to retry. Wallet confirm opens once the market is ready."
-                    : "Setting up this window on Base — Buy unlocks when inventory is ready."
+                  : onchain.reason === "idle"
+                    ? "This window has no market yet. Tap once to open it on Base — nothing is created in the background."
+                    : prepStuck
+                      ? "Still setting up — tap the button to retry. Wallet confirm opens once the market is ready."
+                      : "Setting up this window on Base — Buy unlocks when inventory is ready."
               : chainMode
-                ? "Base trade · gas sponsored when your wallet supports it · Virtual USDC only — no withdraw."
+                ? "On-chain Base trade · needs a little real ETH for gas · Virtual USDC only — no withdraw."
                 : (settlementNote ??
                   "Share prices track live spot vs open. Virtual USDC only — no withdraw.")}
           </p>

@@ -30,14 +30,14 @@ function ShellContent({ children }: { children: ReactNode }) {
         <div className="mx-auto flex h-[4.25rem] max-w-6xl items-center gap-3 px-4 sm:px-6">
           <Link
             to="/"
-            className="app-header-brand hd-brand group flex min-w-0 items-center gap-2.5"
+            className="app-header-brand hd-brand group flex min-w-0 items-center gap-3"
             aria-label="TacPredict home"
           >
             <span className="hd-logo">
-              <BrandMark className="size-14 overflow-hidden rounded-2xl" />
+              <BrandMark className="size-9" />
             </span>
             <span className="flex min-w-0 flex-col leading-none">
-              <span className="app-header-name hd-name text-[17px] font-semibold tracking-tight">
+              <span className="app-header-name hd-name text-[18px] font-semibold tracking-tight sm:text-[20px]">
                 TacPredict
               </span>
               <span className="hd-live">

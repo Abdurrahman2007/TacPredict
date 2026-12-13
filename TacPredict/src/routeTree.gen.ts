@@ -24,14 +24,13 @@ import { Route as AdminIndexRouteImport } from './routes/admin.index'
 import { Route as AdminSectionRouteImport } from './routes/admin.$section'
 import { Route as AdminMarketImporterRouteImport } from './routes/admin.market-importer'
 import { Route as AdminLoginRouteImport } from './routes/admin_.login'
-import { Route as AuthCallbackRouteImport } from './routes/auth_.callback'
-import { Route as UpDownAssetRouteImport } from './routes/up-down_.$asset'
-import { Route as ApiProtocolMetadataHashRouteImport } from './routes/api/protocol/metadata/$hash'
 import { Route as ApiPaymasterRouteImport } from './routes/api/paymaster'
 import { Route as ApiWebhookRouteImport } from './routes/api/webhook'
+import { Route as AuthCallbackRouteImport } from './routes/auth_.callback'
+import { Route as UpDownAssetRouteImport } from './routes/up-down_.$asset'
 import { Route as ApiV2KeeperRouteImport } from './routes/api/v2/keeper'
+import { Route as ApiProtocolMetadataHashRouteImport } from './routes/api/protocol/metadata/$hash'
 import { Route as ApiV2MarketKeyRouteImport } from './routes/api/v2/market/$key'
-import { Route as DotwellKnownFarcasterDotjsonRouteImport } from './routes/.well-known/farcaster[.]json'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
@@ -108,21 +107,6 @@ const AdminLoginRoute = AdminLoginRouteImport.update({
   path: '/admin/login',
   getParentRoute: () => rootRouteImport,
 } as any)
-const AuthCallbackRoute = AuthCallbackRouteImport.update({
-  id: '/auth_/callback',
-  path: '/auth/callback',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const UpDownAssetRoute = UpDownAssetRouteImport.update({
-  id: '/up-down_/$asset',
-  path: '/up-down/$asset',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const ApiProtocolMetadataHashRoute = ApiProtocolMetadataHashRouteImport.update({
-  id: '/api/protocol/metadata/$hash',
-  path: '/api/protocol/metadata/$hash',
-  getParentRoute: () => rootRouteImport,
-} as any)
 const ApiPaymasterRoute = ApiPaymasterRouteImport.update({
   id: '/api/paymaster',
   path: '/api/paymaster',
@@ -133,19 +117,29 @@ const ApiWebhookRoute = ApiWebhookRouteImport.update({
   path: '/api/webhook',
   getParentRoute: () => rootRouteImport,
 } as any)
+const AuthCallbackRoute = AuthCallbackRouteImport.update({
+  id: '/auth_/callback',
+  path: '/auth/callback',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const UpDownAssetRoute = UpDownAssetRouteImport.update({
+  id: '/up-down_/$asset',
+  path: '/up-down/$asset',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ApiV2KeeperRoute = ApiV2KeeperRouteImport.update({
   id: '/api/v2/keeper',
   path: '/api/v2/keeper',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiProtocolMetadataHashRoute = ApiProtocolMetadataHashRouteImport.update({
+  id: '/api/protocol/metadata/$hash',
+  path: '/api/protocol/metadata/$hash',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ApiV2MarketKeyRoute = ApiV2MarketKeyRouteImport.update({
   id: '/api/v2/market/$key',
   path: '/api/v2/market/$key',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const DotwellKnownFarcasterDotjsonRoute = DotwellKnownFarcasterDotjsonRouteImport.update({
-  id: '/.well-known/farcaster.json',
-  path: '/.well-known/farcaster.json',
   getParentRoute: () => rootRouteImport,
 } as any)
 
@@ -164,15 +158,14 @@ export interface FileRoutesByFullPath {
   '/admin/$section': typeof AdminSectionRoute
   '/admin/market-importer': typeof AdminMarketImporterRoute
   '/admin/login': typeof AdminLoginRoute
+  '/api/paymaster': typeof ApiPaymasterRoute
+  '/api/webhook': typeof ApiWebhookRoute
   '/auth/callback': typeof AuthCallbackRoute
   '/up-down/$asset': typeof UpDownAssetRoute
   '/admin/': typeof AdminIndexRoute
-  '/api/protocol/metadata/$hash': typeof ApiProtocolMetadataHashRoute
-  '/api/paymaster': typeof ApiPaymasterRoute
-  '/api/webhook': typeof ApiWebhookRoute
   '/api/v2/keeper': typeof ApiV2KeeperRoute
+  '/api/protocol/metadata/$hash': typeof ApiProtocolMetadataHashRoute
   '/api/v2/market/$key': typeof ApiV2MarketKeyRoute
-  '/.well-known/farcaster.json': typeof DotwellKnownFarcasterDotjsonRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
@@ -188,15 +181,14 @@ export interface FileRoutesByTo {
   '/admin/$section': typeof AdminSectionRoute
   '/admin/market-importer': typeof AdminMarketImporterRoute
   '/admin/login': typeof AdminLoginRoute
+  '/api/paymaster': typeof ApiPaymasterRoute
+  '/api/webhook': typeof ApiWebhookRoute
   '/auth/callback': typeof AuthCallbackRoute
   '/up-down/$asset': typeof UpDownAssetRoute
   '/admin': typeof AdminIndexRoute
-  '/api/protocol/metadata/$hash': typeof ApiProtocolMetadataHashRoute
-  '/api/paymaster': typeof ApiPaymasterRoute
-  '/api/webhook': typeof ApiWebhookRoute
   '/api/v2/keeper': typeof ApiV2KeeperRoute
+  '/api/protocol/metadata/$hash': typeof ApiProtocolMetadataHashRoute
   '/api/v2/market/$key': typeof ApiV2MarketKeyRoute
-  '/.well-known/farcaster.json': typeof DotwellKnownFarcasterDotjsonRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
@@ -214,15 +206,14 @@ export interface FileRoutesById {
   '/admin/$section': typeof AdminSectionRoute
   '/admin/market-importer': typeof AdminMarketImporterRoute
   '/admin_/login': typeof AdminLoginRoute
+  '/api/paymaster': typeof ApiPaymasterRoute
+  '/api/webhook': typeof ApiWebhookRoute
   '/auth_/callback': typeof AuthCallbackRoute
   '/up-down_/$asset': typeof UpDownAssetRoute
   '/admin/': typeof AdminIndexRoute
-  '/api/protocol/metadata/$hash': typeof ApiProtocolMetadataHashRoute
-  '/api/paymaster': typeof ApiPaymasterRoute
-  '/api/webhook': typeof ApiWebhookRoute
   '/api/v2/keeper': typeof ApiV2KeeperRoute
+  '/api/protocol/metadata/$hash': typeof ApiProtocolMetadataHashRoute
   '/api/v2/market/$key': typeof ApiV2MarketKeyRoute
-  '/.well-known/farcaster.json': typeof DotwellKnownFarcasterDotjsonRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
@@ -241,15 +232,14 @@ export interface FileRouteTypes {
     | '/admin/$section'
     | '/admin/market-importer'
     | '/admin/login'
+    | '/api/paymaster'
+    | '/api/webhook'
     | '/auth/callback'
     | '/up-down/$asset'
     | '/admin/'
-    | '/api/protocol/metadata/$hash'
-    | '/api/paymaster'
-    | '/api/webhook'
     | '/api/v2/keeper'
+    | '/api/protocol/metadata/$hash'
     | '/api/v2/market/$key'
-    | '/.well-known/farcaster.json'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
@@ -265,15 +255,14 @@ export interface FileRouteTypes {
     | '/admin/$section'
     | '/admin/market-importer'
     | '/admin/login'
+    | '/api/paymaster'
+    | '/api/webhook'
     | '/auth/callback'
     | '/up-down/$asset'
     | '/admin'
-    | '/api/protocol/metadata/$hash'
-    | '/api/paymaster'
-    | '/api/webhook'
     | '/api/v2/keeper'
+    | '/api/protocol/metadata/$hash'
     | '/api/v2/market/$key'
-    | '/.well-known/farcaster.json'
   id:
     | '__root__'
     | '/'
@@ -290,15 +279,14 @@ export interface FileRouteTypes {
     | '/admin/$section'
     | '/admin/market-importer'
     | '/admin_/login'
+    | '/api/paymaster'
+    | '/api/webhook'
     | '/auth_/callback'
     | '/up-down_/$asset'
     | '/admin/'
-    | '/api/protocol/metadata/$hash'
-    | '/api/paymaster'
-    | '/api/webhook'
     | '/api/v2/keeper'
+    | '/api/protocol/metadata/$hash'
     | '/api/v2/market/$key'
-    | '/.well-known/farcaster.json'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -314,14 +302,13 @@ export interface RootRouteChildren {
   TermsRoute: typeof TermsRoute
   UpDownRoute: typeof UpDownRoute
   AdminLoginRoute: typeof AdminLoginRoute
-  AuthCallbackRoute: typeof AuthCallbackRoute
-  UpDownAssetRoute: typeof UpDownAssetRoute
-  ApiProtocolMetadataHashRoute: typeof ApiProtocolMetadataHashRoute
   ApiPaymasterRoute: typeof ApiPaymasterRoute
   ApiWebhookRoute: typeof ApiWebhookRoute
+  AuthCallbackRoute: typeof AuthCallbackRoute
+  UpDownAssetRoute: typeof UpDownAssetRoute
   ApiV2KeeperRoute: typeof ApiV2KeeperRoute
+  ApiProtocolMetadataHashRoute: typeof ApiProtocolMetadataHashRoute
   ApiV2MarketKeyRoute: typeof ApiV2MarketKeyRoute
-  DotwellKnownFarcasterDotjsonRoute: typeof DotwellKnownFarcasterDotjsonRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -431,27 +418,6 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AdminLoginRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/auth_/callback': {
-      id: '/auth_/callback'
-      path: '/auth/callback'
-      fullPath: '/auth/callback'
-      preLoaderRoute: typeof AuthCallbackRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/up-down_/$asset': {
-      id: '/up-down_/$asset'
-      path: '/up-down/$asset'
-      fullPath: '/up-down/$asset'
-      preLoaderRoute: typeof UpDownAssetRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/api/protocol/metadata/$hash': {
-      id: '/api/protocol/metadata/$hash'
-      path: '/api/protocol/metadata/$hash'
-      fullPath: '/api/protocol/metadata/$hash'
-      preLoaderRoute: typeof ApiProtocolMetadataHashRouteImport
-      parentRoute: typeof rootRouteImport
-    }
     '/api/paymaster': {
       id: '/api/paymaster'
       path: '/api/paymaster'
@@ -466,6 +432,20 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiWebhookRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/auth_/callback': {
+      id: '/auth_/callback'
+      path: '/auth/callback'
+      fullPath: '/auth/callback'
+      preLoaderRoute: typeof AuthCallbackRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/up-down_/$asset': {
+      id: '/up-down_/$asset'
+      path: '/up-down/$asset'
+      fullPath: '/up-down/$asset'
+      preLoaderRoute: typeof UpDownAssetRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/v2/keeper': {
       id: '/api/v2/keeper'
       path: '/api/v2/keeper'
@@ -473,18 +453,18 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiV2KeeperRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/protocol/metadata/$hash': {
+      id: '/api/protocol/metadata/$hash'
+      path: '/api/protocol/metadata/$hash'
+      fullPath: '/api/protocol/metadata/$hash'
+      preLoaderRoute: typeof ApiProtocolMetadataHashRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/v2/market/$key': {
       id: '/api/v2/market/$key'
       path: '/api/v2/market/$key'
       fullPath: '/api/v2/market/$key'
       preLoaderRoute: typeof ApiV2MarketKeyRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/.well-known/farcaster.json': {
-      id: '/.well-known/farcaster.json'
-      path: '/.well-known/farcaster.json'
-      fullPath: '/.well-known/farcaster.json'
-      preLoaderRoute: typeof DotwellKnownFarcasterDotjsonRouteImport
       parentRoute: typeof rootRouteImport
     }
   }
@@ -517,14 +497,13 @@ const rootRouteChildren: RootRouteChildren = {
   TermsRoute: TermsRoute,
   UpDownRoute: UpDownRoute,
   AdminLoginRoute: AdminLoginRoute,
-  AuthCallbackRoute: AuthCallbackRoute,
-  UpDownAssetRoute: UpDownAssetRoute,
-  ApiProtocolMetadataHashRoute: ApiProtocolMetadataHashRoute,
   ApiPaymasterRoute: ApiPaymasterRoute,
   ApiWebhookRoute: ApiWebhookRoute,
+  AuthCallbackRoute: AuthCallbackRoute,
+  UpDownAssetRoute: UpDownAssetRoute,
   ApiV2KeeperRoute: ApiV2KeeperRoute,
+  ApiProtocolMetadataHashRoute: ApiProtocolMetadataHashRoute,
   ApiV2MarketKeyRoute: ApiV2MarketKeyRoute,
-  DotwellKnownFarcasterDotjsonRoute: DotwellKnownFarcasterDotjsonRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)
