@@ -1,4 +1,4 @@
-import { useEffect, useId, useMemo, useState } from "react";
+import { useEffect, useId, useMemo, useRef, useState } from "react";
 import type { Market } from "@/domain/markets/types";
 import { useLoginDialog } from "@/components/login-dialog";
 import { usePaperLedger } from "@/lib/paper/ledger";
@@ -58,6 +58,8 @@ export function PaperAmountCard({
   const [mode, setMode] = useState<"buy" | "sell">("buy");
   const [amount, setAmount] = useState("");
   const [notice, setNotice] = useState("");
+  const [popup, setPopup] = useState("");
+  const tradeLock = useRef(false);
 
   // After a few seconds of preparing, let the user tap to nudge setup instead of a dead button.
   useEffect(() => {
@@ -202,7 +204,7 @@ export function PaperAmountCard({
       priceCents: priceCents ?? 0,
     });
     if (res.ok) {
-      setNotice(`Bought ${shares.toFixed(2)} ${side} · to win $${toWin.toFixed(2)}`);
+      setPopup(`Bought ${shares.toFixed(2)} ${side} · to win $${toWin.toFixed(2)}`);
       setAmount("");
       setMode("sell");
     } else {
@@ -211,87 +213,55 @@ export function PaperAmountCard({
   }
 
   async function submitBuy() {
+    if (tradeLock.current) return;
     if (!tradingAllowed) {
       setNotice(settlementNote ?? "Trading unavailable for this market");
       return;
     }
-    if (chainBlocked) {
-      setNotice("This window length is coming soon on chain — try 5 or 15 min");
+    if (!outcome || priceCents == null || !(usdc > 0)) {
+      setNotice("Pick a side and amount");
       return;
     }
     if (needsWallet) {
       openLogin();
       return;
     }
-    if (expired) {
-      setNotice("Market expired — trading closed");
-      return;
-    }
-    if (waiting) {
-      setBusy(true);
-      setNotice("Setting up market on Base…");
-      try {
-        const prepared = await onchain.prepare();
-        if (!prepared?.ready) {
-          setBusy(false);
-          setNotice("");
-          const sideNow = outcome ? sideOnOutcome(outcome.label) : null;
-          if (sideNow && priceCents != null && usdc > 0) buyOnLedger(sideNow);
-          else setNotice("Pick a side and amount");
-          return;
-        }
-      } catch {
-        setNotice("Could not prepare this window — try again");
-        setBusy(false);
-        return;
-      }
-      setBusy(false);
-      setNotice("");
-    }
-    if (!outcome || priceCents == null || !(usdc > 0)) {
-      setNotice("Pick a side and amount");
-      return;
-    }
-    const side = sideOnOutcome(outcome.label);
-    if (chainMode) {
-      await submitChainBuy(side);
-      return;
-    }
-    const res = ledger.buy({
-      marketId: market.id,
-      title: market.title,
-      side,
-      usdc,
-      priceCents,
-    });
-    if (res.ok) {
-      setNotice(`Bought ${shares.toFixed(2)} ${side} · to win $${toWin.toFixed(2)}`);
-      setAmount("");
-      setMode("sell");
-    } else {
-      setNotice(res.message);
+    tradeLock.current = true;
+    try {
+      buyOnLedger(sideOnOutcome(outcome.label));
+    } finally {
+      tradeLock.current = false;
     }
   }
 
   function submitSell(positionId: string, liveCents: number) {
+    if (tradeLock.current) return;
     if (!tradingAllowed) {
       setNotice(settlementNote ?? "Trading unavailable for this market");
       return;
     }
-    if (chainMode) {
-      void submitChainSell(positionId, liveCents);
-      return;
-    }
-    const res = ledger.sell(positionId, liveCents);
-    if (res.ok) {
-      setNotice(`Sold · PnL ${money(res.pnl)}`);
-    } else {
-      setNotice(res.message);
+    tradeLock.current = true;
+    try {
+      const res = ledger.sell(positionId, liveCents);
+      if (res.ok) setPopup(`Sold · PnL ${money(res.pnl)}`);
+      else setNotice(res.message);
+    } finally {
+      tradeLock.current = false;
     }
   }
 
   return (
-    <section className="pd-order" aria-label={chainMode ? "Virtual USDC trade on Base" : "Paper Virtual USDC trade"}>
+    <section className="pd-order" aria-label="Virtual USDC trade">
+      {popup ? (
+        <div className="fixed inset-0 z-[70] grid place-items-center bg-black/75 p-4" role="dialog" aria-modal="true">
+          <div className="w-full max-w-sm rounded-3xl bg-black p-6 text-white">
+            <p className="text-lg font-semibold">{popup}</p>
+            <button type="button" className="mt-5 h-11 w-full rounded-full bg-white font-semibold text-black" onClick={() => setPopup("")}>
+              OK
+            </button>
+          </div>
+        </div>
+      ) : null}
       <div className="pd-order-controls">
         <div className="pd-mode" aria-label="Order direction">
           {(["buy", "sell"] as const).map((m) => (
@@ -438,10 +408,8 @@ export function PaperAmountCard({
                 : chainBlocked
                   ? "Coming soon"
                   : expired
-                    ? "Expired"
-                    : waiting
-                      ? waitLabel(onchain.reason, windowLoading, prepStuck)
-                      : needsWallet
+                ? "Expired"
+                : needsWallet
                         ? "Connect wallet"
                         : usdc > ledger.balance
                           ? "Insufficient balance"
@@ -507,10 +475,7 @@ export function PaperAmountCard({
                       type="button"
                       className="pd-submit"
                       style={{ width: "auto", minHeight: 40, margin: 0, padding: "0 16px" }}
-                      disabled={
-                        busy ||
-                        (chainMode && (!onchain.supported || waiting || !wallet?.provider))
-                      }
+                      disabled={busy}
                       onClick={() => {
                         const cents =
                           live ??

@@ -686,10 +686,7 @@ async function runTick(db: SupabaseClient, report: TickReport): Promise<void> {
       } else {
         report.notes.push("low ETH: prioritizing create/stock over setup and settlement");
       }
-      await planWindows(ctx, rows, nowSec);
-      await reviveFailedCreates(ctx, rows, nowSec);
-      await createMarkets(ctx, rows, nowSec);
-      stocked = await stockMarkets(ctx, rows, nowSec);
+      report.notes.push("auto market create is off");
     } catch (error) {
       if (!(error instanceof BudgetReached)) throw error;
       report.notes.push("transaction budget reached; the rest continues next run");
@@ -711,19 +708,6 @@ async function runTick(db: SupabaseClient, report: TickReport): Promise<void> {
     await new Promise((resolve) => setTimeout(resolve, 3000));
     await settleReceipts(ctx, rows);
   }
-  if (balance >= MIN_KEEPER_ETH) {
-    try {
-      const more = await stockMarkets(ctx, rows, Math.floor(Date.now() / 1000));
-      if (more.length) {
-        await new Promise((resolve) => setTimeout(resolve, 3000));
-        await settleReceipts(ctx, rows);
-      }
-    } catch (error) {
-      if (!(error instanceof BudgetReached)) throw error;
-      report.notes.push("transaction budget reached while stocking; the rest continues next run");
-    }
-  }
-
   await indexFills(ctx, rows);
 }
 

@@ -124,6 +124,7 @@ function PaperPositionsBlock({
   const [tab, setTab] = useState<"positions" | "history">("positions");
   const [confirm, setConfirm] = useState<string | null>(null);
   const [notice, setNotice] = useState("");
+  const [popup, setPopup] = useState("");
   const [busy, setBusy] = useState(false);
   const ledger = usePaperLedger();
   const wallet = useOptionalWallet();
@@ -157,61 +158,27 @@ function PaperPositionsBlock({
       return;
     }
     setConfirm(null);
+    if (busy) return;
     const cents = sellCents(markOf(position.side), position.avgCost);
-
-    if (chainMode) {
-      if (!onchain.supported) {
-        setNotice("This window sells on chain as 5 or 15 min");
-        return;
-      }
-      if (!wallet?.address) {
-        openLogin();
-        return;
-      }
-      if (!wallet.provider) {
-        setNotice("Wallet is not ready — wait a moment and retry");
-        return;
-      }
-      const atomic = sharesToAtomic(position.shares);
-      if (atomic == null) {
-        setNotice("Position not found");
-        return;
-      }
-      setBusy(true);
-      const res = await executeOnchainTrade({
-        provider: wallet.provider,
-        address: wallet.address,
-        chainId: wallet.chainId,
-        switchToBase: wallet.switchToBase,
-        key: marketId,
-        outcome: position.side === "Up" ? 0 : 1,
-        side: "sell",
-        sharesAtomic: atomic,
-        shownCents: cents,
-        onStatus: setNotice,
-      });
-      if (res.ok) {
-        const pnl = res.usdc - position.shares * position.avgCost;
-        setNotice(`Sold · PnL ${signed(pnl)}`);
-        await refreshChain();
-      } else if (res.ledger) {
-        const sold = ledger.sell(id, cents);
-        setNotice(sold.ok ? `Sold · PnL ${signed(sold.pnl)}` : sold.message);
-      } else {
-        setNotice(res.message);
-      }
-      setBusy(false);
-      window.setTimeout(() => setNotice(""), 3200);
-      return;
-    }
-
+    setBusy(true);
     const res = ledger.sell(id, cents);
-    setNotice(res.ok ? `Sold · PnL ${signed(res.pnl)}` : res.message);
-    window.setTimeout(() => setNotice(""), 2600);
+    setPopup(res.ok ? `Sold · PnL ${signed(res.pnl)}` : "");
+    if (!res.ok) setNotice(res.message);
+    setBusy(false);
   }
 
   return (
     <section className="ud-card tp-pos-card" aria-label="Your positions">
+      {popup ? (
+        <div className="fixed inset-0 z-[70] grid place-items-center bg-black/75 p-4" role="dialog" aria-modal="true">
+          <div className="w-full max-w-sm rounded-3xl bg-black p-6 text-white">
+            <p className="text-lg font-semibold">{popup}</p>
+            <button type="button" className="mt-5 h-11 w-full rounded-full bg-white font-semibold text-black" onClick={() => setPopup("")}>
+              OK
+            </button>
+          </div>
+        </div>
+      ) : null}
       <div className="tp-seg" role="tablist">
         {(["positions", "history"] as const).map((t) => (
           <button
