@@ -11,3 +11,18 @@ export function useSticky<T>(value: T | null | undefined, key: string | number):
   if (value !== null && value !== undefined) ref.current.value = value;
   return ref.current.value;
 }
+
+/** First fallback sticks for the window. An exact open replaces it when the candle arrives. */
+export function useLatched(
+  exact: number | null | undefined,
+  fallback: number | null | undefined,
+  key: string | number,
+): number | null {
+  const ref = useRef<{ key: string | number; fallback: number | null }>({ key, fallback: null });
+  if (ref.current.key !== key) ref.current = { key, fallback: null };
+  if (ref.current.fallback == null && typeof fallback === "number" && fallback > 0) {
+    ref.current.fallback = fallback;
+  }
+  if (typeof exact === "number" && exact > 0) return exact;
+  return ref.current.fallback;
+}

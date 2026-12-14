@@ -40,7 +40,7 @@ import { formatLiq } from "@/lib/paper/virtual-liquidity";
 import { paperVolumeFor, usePaperLedger } from "@/lib/paper/ledger";
 import { runPaperResultRobot } from "@/lib/paper/settle-robot";
 import { assetSettlementPolicy } from "@/lib/virtual/oracle-policy";
-import { useSticky } from "@/lib/ui/use-sticky";
+import { useLatched, useSticky } from "@/lib/ui/use-sticky";
 
 /** Keeps the query key steady while the clock moves; long look-backs round to whole hours. */
 function lookbackFor(needed: number) {
@@ -131,11 +131,16 @@ export function UpDownDetail({
   const savedCopy = useQuery({ ...seriesCopyQueryOptions, enabled: poolOn });
   const seriesCopy = copyFor(savedCopy.data, asset);
 
-  const shownBeat =
+  const exactBeat =
     (poolOn ? poolBeat : market ? nativeBeat : priceFeed.boundary) ??
     priceFeed.boundary ??
     priceFeed.series.find((p) => p.time >= w.start)?.price ??
     null;
+  const shownBeat = useLatched(
+    exactBeat,
+    state === "live" ? (live.price ?? geckoNow) : null,
+    `${asset}-${minutes}-${w.start}`,
+  );
   const shownCurrent = poolOn
     ? state === "past"
       ? poolEnd
@@ -214,13 +219,13 @@ export function UpDownDetail({
         id: "0",
         label: upLabel,
         probability: odds?.up ?? 50,
-        probabilityKnown: Boolean(odds),
+        probabilityKnown: Boolean(odds) || state === "live",
       },
       {
         id: "1",
         label: downLabel,
         probability: odds?.down ?? 50,
-        probabilityKnown: Boolean(odds),
+        probabilityKnown: Boolean(odds) || state === "live",
       },
     ],
     description: "Virtual USDC paper window. Share prices move with live spot vs open.",
@@ -288,17 +293,21 @@ export function UpDownDetail({
           </div>
         </div>
 
-        <dl className="ud-prices ud-beat-only">
+        <dl className="ud-prices">
           <div>
             <dt>Price to beat</dt>
+            <dd>{shownBeat !== null ? formatUsd(shownBeat, asset) : "…"}</dd>
+          </div>
+          <div>
+            <dt>{state === "past" ? "Final" : "Now"}</dt>
             <dd>
-              {shownBeat !== null
-                ? formatUsd(shownBeat, asset)
-                : state === "upcoming"
-                  ? "Set at start"
-                  : priceFeed.pending
-                    ? "Loading…"
-                    : "Pending"}
+              {shownCurrent !== null ? formatUsd(shownCurrent, asset) : "…"}
+              {delta && deltaText && (
+                <span className="ud-delta" data-dir={delta.direction}>
+                  {delta.direction === "up" ? "▲" : delta.direction === "down" ? "▼" : ""}{" "}
+                  {deltaText}
+                </span>
+              )}
             </dd>
           </div>
         </dl>

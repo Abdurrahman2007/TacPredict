@@ -28,7 +28,7 @@ import { formatLiq } from "@/lib/paper/virtual-liquidity";
 import { paperVolumeFor, usePaperLedger } from "@/lib/paper/ledger";
 import { assetSettlementPolicy } from "@/lib/virtual/oracle-policy";
 import { rememberPaperOpen, runPaperSettleTick } from "@/lib/paper/settle-robot";
-import { useSticky } from "@/lib/ui/use-sticky";
+import { useLatched, useSticky } from "@/lib/ui/use-sticky";
 
 /** Paper settlement tick — settles closed windows (incl. rolling 24h) while Home is mounted. */
 function PaperSettleRobot() {
@@ -101,8 +101,9 @@ function AssetCard({
   const pw = usePriceWindow(asset, w, nowMs, true);
   const windowKey = `${asset}-${minutes}-${w.start}`;
   const spot = useSticky(pw.series.at(-1)?.price ?? live.price ?? null, windowKey);
-  const beat = useSticky(
+  const beat = useLatched(
     pw.boundary ?? pw.series.find((p) => p.time >= w.start)?.price ?? null,
+    live.price,
     windowKey,
   );
   const remainingSec = Math.max(0, (w.end - nowMs) / 1000);
@@ -257,8 +258,9 @@ function DayCard({ asset, nowMs }: { asset: UpDownAsset; nowMs: number }) {
   const pw = usePriceWindow(asset, w, nowMs, true);
   const windowKey = `${asset}-${minutes}-${w.start}`;
   const spot = useSticky(pw.series.at(-1)?.price ?? live.price ?? null, windowKey);
-  const beat = useSticky(
+  const beat = useLatched(
     pw.boundary ?? pw.series.find((p) => p.time >= w.start)?.price ?? null,
+    live.price,
     windowKey,
   );
   const remainingSec = Math.max(0, (w.end - nowMs) / 1000);
@@ -323,16 +325,17 @@ export function UpDownSection({
   snapshotTime,
   detailed = false,
   fixedMinutes,
+  showDaily,
   initialMinutes,
 }: {
   markets: Market[];
   snapshotTime: string;
   detailed?: boolean;
   fixedMinutes?: number;
+  showDaily?: boolean;
   initialMinutes?: number | undefined;
 }) {
-  // Home keeps 5m / 15m / 30m AND adds four rolling 24h Yes/No cards.
-  const showDaily = detailed && fixedMinutes == null;
+  const dailyOn = showDaily ?? (detailed && fixedMinutes == null);
   const [chosenMinutes, setMinutes] = useState(initialMinutes ?? 5);
   const minutes = fixedMinutes ?? chosenMinutes;
   const nowMs = useNow(Date.parse(snapshotTime) || 0);
@@ -388,7 +391,7 @@ export function UpDownSection({
           />
         ))}
       </div>
-      {showDaily ? (
+      {dailyOn ? (
         <>
           <div className="mb-3 mt-8 flex items-center justify-between gap-3">
             <h2 className="text-lg font-semibold tracking-tight sm:text-[22px]">Daily · 24h</h2>
