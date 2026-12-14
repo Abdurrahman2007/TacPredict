@@ -59,6 +59,12 @@ export function WindowPills({
     search: { d: minutes, ...(w.start === current ? {} : { w: w.start }) },
   });
 
+  const recent = past
+    .slice(0, 3)
+    .map((w) => ({ start: w.start, result: windowResult(candles, w, gran) }))
+    .filter((item) => item.result)
+    .reverse();
+
   return (
     <div className="ud-pills" aria-label="Time windows">
       {onToggleChart ? (
@@ -75,6 +81,19 @@ export function WindowPills({
         <Link to="/up-down" className="ud-pill" aria-label="All Up/Down markets">
           <LineChart size={18} />
         </Link>
+      )}
+      {recent.length > 0 && (
+        <span className="ud-result-dots" aria-label="Recent results">
+          {recent.map((item) => (
+            <span
+              key={item.start}
+              className={`ud-result-dot ${item.result!.outcome === "Up" ? "is-up" : "is-down"}`}
+              aria-label={item.result!.outcome}
+            >
+              {item.result!.outcome === "Up" ? "▴" : "▾"}
+            </span>
+          ))}
+        </span>
       )}
       <Dialog open={open} onOpenChange={setOpen}>
         <DialogTrigger asChild>

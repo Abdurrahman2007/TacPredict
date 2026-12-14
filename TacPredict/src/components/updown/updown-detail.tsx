@@ -321,7 +321,7 @@ export function UpDownDetail({
         minutes={minutes}
         nowMs={nowMs}
         selected={w}
-        candles={poolOn || !market ? undefined : split ? history.data?.candles : candles}
+        candles={split ? history.data?.candles : candles}
         gran={((split ? history.data?.granularity : spot.data?.granularity) ?? 60) * 1000}
         pastCount={pastCountFor(minutes)}
         chartType={chartType}
