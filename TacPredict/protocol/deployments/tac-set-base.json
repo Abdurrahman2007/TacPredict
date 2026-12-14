@@ -47,5 +47,13 @@
     "TacLedger.setLocked(TacPerps, true)",
     "TacLedger.credit(TacTreasury, claimPool, reason)"
   ],
-  "addresses": {}
+  "switches": {
+    "TacPerps.live": true,
+    "TacRewards.checkInOpen": true,
+    "TacRewards.mysteryOpen": true,
+    "TacRewards.campaignOpen": true,
+    "TacRewards.campaignAmount": "50000000",
+    "TacUSDC.transfersOpen": false,
+    "note": "Perp, check-in, mystery and the launch campaign are on in the contract. The app Perp screen stays closed, so users cannot trade perps from the app yet. Admin can turn vUSDC transfers on later with setTransfersOpen. Nothing is deployed yet, so Basescan verification has no address."
+  },
 }

@@ -15,9 +15,9 @@ contract TacRewards {
 
     TacLedger public immutable ledger;
     address public admin;
-    bool public checkInOpen;
-    bool public mysteryOpen;
-    bool public campaignOpen;
+    bool public checkInOpen = true;
+    bool public mysteryOpen = true;
+    bool public campaignOpen = true;
     uint256 public mysteryAmount;
     uint256 public campaignAmount;
     bytes32 public campaignId;
@@ -52,6 +52,9 @@ contract TacRewards {
         admin = admin_;
         ledger = ledger_;
         mysteryAmount = mysteryAmount_;
+        campaignAmount = 50 * UNIT;
+        campaignId = keccak256("tac-launch");
+        emit CampaignConfigured(campaignId, campaignAmount);
     }
 
     function setCheckInOpen(bool open) external onlyAdmin {

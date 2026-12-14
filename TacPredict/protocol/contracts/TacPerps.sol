@@ -9,7 +9,7 @@ import {TacUSDC} from "./TacUSDC.sol";
 contract TacPerps {
     TacUSDC public immutable usdc;
     address public admin;
-    bool public live;
+    bool public live = true;
     mapping(address => uint256) public margin;
 
     event LiveSet(bool live);

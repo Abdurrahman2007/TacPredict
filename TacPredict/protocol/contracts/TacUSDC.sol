@@ -11,10 +11,12 @@ contract TacUSDC is ERC20 {
     address public admin;
     address public minter;
     mapping(address => bool) public movers;
+    bool public transfersOpen;
     string public logoURI;
 
     event MoverSet(address indexed account, bool allowed);
     event MinterSet(address indexed minter);
+    event TransfersSet(bool open);
     event LogoSet(string uri);
 
     error OnlyAdmin();
@@ -56,6 +58,11 @@ contract TacUSDC is ERC20 {
         emit MinterSet(next);
     }
 
+    function setTransfersOpen(bool open) external onlyAdmin {
+        transfersOpen = open;
+        emit TransfersSet(open);
+    }
+
     function setLogoURI(string calldata next) external onlyAdmin {
         logoURI = next;
         emit LogoSet(next);
@@ -72,12 +79,12 @@ contract TacUSDC is ERC20 {
     }
 
     function transfer(address to, uint256 value) public override returns (bool) {
-        if (!movers[msg.sender] && !movers[to]) revert NotMovable();
+        if (!transfersOpen && !movers[msg.sender] && !movers[to]) revert NotMovable();
         return super.transfer(to, value);
     }
 
     function transferFrom(address from, address to, uint256 value) public override returns (bool) {
-        if (!movers[msg.sender]) revert NotMovable();
+        if (!transfersOpen && !movers[msg.sender]) revert NotMovable();
         return super.transferFrom(from, to, value);
     }
 }
