@@ -1,6 +1,7 @@
 import { useDynamicContext } from "@dynamic-labs/sdk-react-core";
 import { Link } from "@tanstack/react-router";
 import { usePaperLedger } from "@/lib/paper/ledger";
+import { useTacBalance } from "@/lib/tac-set/use-tac-balance";
 import { useBaseWallet } from "@/lib/onchain/use-base-wallet";
 import { readLastConnectedWallet } from "@/lib/onchain/siwe-attempt.mjs";
 import { useLoginDialog } from "@/components/login-dialog";
@@ -22,6 +23,8 @@ export function WalletConnectButtonInner({ className }: { className?: string }) 
   const { user, primaryWallet, handleLogOut, setShowAuthFlow } = useDynamicContext();
   const stored = readLastConnectedWallet();
   const external = baseWallet.address ?? primaryWallet?.address ?? stored;
+  const tacBal = useTacBalance(external);
+  const shown = external ? tacBal.usd : ledger.balance;
 
   if (!user && !external) {
     return (
@@ -69,7 +72,7 @@ export function WalletConnectButtonInner({ className }: { className?: string }) 
         </span>
         <span className="min-w-0 text-left">
           <span className="block truncate text-[13px] font-semibold tabular-nums tracking-tight">
-            ${formatBalance(ledger.balance)}
+            ${formatBalance(shown)}
           </span>
           <span className="block truncate font-mono text-[10px] text-white/45">
             {shortenAddress(external!)}

@@ -3,6 +3,7 @@ import { useEffect, useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { useProtocolUser } from "@/lib/protocol/use-auth-user";
 import { secondsUntil } from "@/lib/reward-clock";
+import { checkInOnchain } from "@/lib/tac-set/actions";
 import { sendCheckIn } from "@/lib/virtual-set/wallet-trade";
 import { useOnchainCheckinStatus, useOptionalWallet, useRefreshOnchain } from "@/lib/virtual-set/use-onchain";
 
@@ -140,13 +141,26 @@ export function useDailyCheckin() {
   const onchain = chain.enabled && chain.address !== null;
   const view: Pick<typeof status, "data"> = onchain ? { data: chainData } : status;
   const remaining = view.data ? secondsUntil(view.data.availableAt, clock + view.data.serverOffset) : 0;
-  const canClaim = onchain
-    ? chain.status?.available === true
-    : Boolean(view.data?.ok && remaining <= 0);
+  const canClaim = Boolean(wallet?.address && wallet.provider)
+    ? true
+    : onchain
+      ? chain.status?.available === true
+      : Boolean(view.data?.ok && remaining <= 0);
   const nextDay = view.data ? dayFromReward(view.data.nextReward) : 1;
 
   const claim = useMutation({
     mutationFn: async () => {
+      if (wallet?.address && wallet.provider) {
+        const sent = await checkInOnchain({
+          provider: wallet.provider,
+          address: wallet.address,
+          chainId: wallet.chainId,
+          switchToBase: wallet.switchToBase,
+        });
+        if (!sent.ok) throw Error(sent.message);
+        const reward = nextFromStreak(status.data?.streak ?? 0);
+        return { ok: true, reward, balance: 0, streak: (status.data?.streak ?? 0) + 1 };
+      }
       if (onchain && wallet?.address && wallet.provider) {
         const sent = await sendCheckIn({
           provider: wallet.provider,

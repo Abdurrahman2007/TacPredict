@@ -2,9 +2,9 @@ import { useEffect, useId, useMemo, useRef, useState } from "react";
 import type { Market } from "@/domain/markets/types";
 import { useLoginDialog } from "@/components/login-dialog";
 import { usePaperLedger } from "@/lib/paper/ledger";
-import { sharesToAtomic } from "@/lib/virtual-set/trade-plan.mjs";
-import { executeOnchainTrade } from "@/lib/virtual-set/wallet-trade";
-import { useOnchainWindow, useOptionalWallet, useRefreshOnchain } from "@/lib/virtual-set/use-onchain";
+import { executeTacBuy, executeTacSell } from "@/lib/tac-set/actions";
+import { useTacBalance } from "@/lib/tac-set/use-tac-balance";
+import { useOnchainWindow, useOptionalWallet } from "@/lib/virtual-set/use-onchain";
 
 /** Short button text for a window that cannot take a trade yet (reason comes from the server). */
 function waitLabel(reason: string | null, loading: boolean, canRetry: boolean) {
@@ -43,12 +43,13 @@ export function PaperAmountCard({
   settlementNote?: string;
 }) {
   const wallet = useOptionalWallet();
+  const tacBal = useTacBalance(wallet?.address ?? null);
   const openLogin = useLoginDialog();
   const onchain = useOnchainWindow(market.id);
-  const refreshChain = useRefreshOnchain();
   // On-chain mode only for 5m/15m. A 24h Yes/No window stays on the paper ledger (gas-free, labelled paper).
   const chainMode = onchain.enabled && onchain.supported;
   const ledger = usePaperLedger({ paperOnly: !chainMode });
+  const spendable = wallet?.address ? tacBal.usd : ledger.balance;
   const chainBlocked = false;
   const needsWallet = chainMode && onchain.supported && !wallet?.address;
   const waiting = chainMode && onchain.supported && !onchain.ready;
@@ -109,38 +110,25 @@ export function PaperAmountCard({
     }
     setBusy(true);
     setNotice("");
-    const res = await executeOnchainTrade({
+    const res = await executeTacBuy({
       provider: wallet.provider,
       address: wallet.address,
       chainId: wallet.chainId,
       switchToBase: wallet.switchToBase,
       key: market.id,
-      outcome: side === "Up" ? 0 : 1,
-      side: "buy",
+      side,
       amount: usdc.toFixed(2),
-      shownCents: priceCents,
       onStatus: setNotice,
     });
+    setNotice(res.ok ? `Bought $${res.usdc.toFixed(2)} ${side}` : res.message);
     if (res.ok) {
-      setNotice(`Bought ${res.shares.toFixed(2)} ${side} at ${res.priceCents}¢ · to win $${res.shares.toFixed(2)}`);
       setAmount("");
       setMode("sell");
-      await refreshChain();
-    } else if (res.ledger) {
-      buyOnLedger(side);
-    } else {
-      setNotice(res.message);
     }
     setBusy(false);
   }
 
-  async function submitChainSell(positionId: string, liveCents: number) {
-    const position = ledger.positions.find((p) => p.id === positionId);
-    const atomic = position ? sharesToAtomic(position.shares) : null;
-    if (!position || atomic === null) {
-      setNotice("Position not found");
-      return;
-    }
+  async function submitChainSell(side: "Up" | "Down") {
     if (!wallet?.address) {
       openLogin();
       return;
@@ -151,28 +139,16 @@ export function PaperAmountCard({
     }
     setBusy(true);
     setNotice("");
-    const res = await executeOnchainTrade({
+    const res = await executeTacSell({
       provider: wallet.provider,
       address: wallet.address,
       chainId: wallet.chainId,
       switchToBase: wallet.switchToBase,
       key: market.id,
-      outcome: position.side === "Up" ? 0 : 1,
-      side: "sell",
-      sharesAtomic: atomic,
-      shownCents: liveCents,
+      side,
       onStatus: setNotice,
     });
-    if (res.ok) {
-      const pnl = res.usdc - position.shares * position.avgCost;
-      setNotice(`Sold at ${res.priceCents}¢ · PnL ${money(pnl)}`);
-      await refreshChain();
-    } else if (res.ledger) {
-      const sold = ledger.sell(positionId, liveCents);
-      setNotice(sold.ok ? `Sold · PnL ${money(sold.pnl)}` : sold.message);
-    } else {
-      setNotice(res.message);
-    }
+    setNotice(res.ok ? `Sold $${res.usdc.toFixed(2)} ${side}` : res.message);
     setBusy(false);
   }
 
@@ -203,29 +179,32 @@ export function PaperAmountCard({
       setNotice("Pick a side and amount");
       return;
     }
-    if (needsWallet) {
+    if (!wallet?.address) {
       openLogin();
       return;
     }
     tradeLock.current = true;
     try {
-      buyOnLedger(sideOnOutcome(outcome.label));
+      await submitChainBuy(sideOnOutcome(outcome.label));
     } finally {
       tradeLock.current = false;
     }
   }
 
-  function submitSell(positionId: string, liveCents: number) {
+  async function submitSell(positionId: string, _liveCents: number) {
     if (tradeLock.current) return;
     if (!tradingAllowed) {
       setNotice(settlementNote ?? "Trading unavailable for this market");
       return;
     }
+    if (!wallet?.address) {
+      openLogin();
+      return;
+    }
     tradeLock.current = true;
     try {
-      const res = ledger.sell(positionId, liveCents);
-      if (res.ok) setPopup(`Sold · PnL ${money(res.pnl)}`);
-      else setNotice(res.message);
+      const position = ledger.positions.find((p) => p.id === positionId);
+      await submitChainSell(position?.side ?? "Up");
     } finally {
       tradeLock.current = false;
     }
@@ -287,7 +266,7 @@ export function PaperAmountCard({
         <>
           <div className="pd-amount-panel">
             <div className="pd-balance">
-              <span>${ledger.balance.toFixed(2)}</span>
+              <span>${spendable.toFixed(2)}</span>
               <small>
                 {chainMode ? "Virtual USDC · on-chain · non-redeemable" : "Virtual USDC · paper · non-redeemable"}
               </small>
@@ -322,8 +301,8 @@ export function PaperAmountCard({
               ))}
               <button
                 type="button"
-                disabled={!tradingAllowed || expired || chainBlocked || busy || !(ledger.balance > 0)}
-                onClick={() => setAmount(String(Math.floor(ledger.balance * 100) / 100))}
+                disabled={!tradingAllowed || expired || chainBlocked || busy || !(spendable > 0)}
+                onClick={() => setAmount(String(Math.floor(spendable * 100) / 100))}
               >
                 Max
               </button>
@@ -374,7 +353,7 @@ export function PaperAmountCard({
                 : waiting
                   ? false
                   : !(usdc > 0) ||
-                    usdc > ledger.balance ||
+                    usdc > spendable ||
                     priceCents == null ||
                     priceCents <= 0)
             }
@@ -392,7 +371,7 @@ export function PaperAmountCard({
                 ? "Expired"
                 : needsWallet
                         ? "Connect wallet"
-                        : usdc > ledger.balance
+                        : usdc > spendable
                           ? "Insufficient balance"
                           : outcome
                             ? `Buy ${outcome.label}${usdc > 0 ? ` · $${usdc.toFixed(2)}` : ""}`
@@ -418,17 +397,18 @@ export function PaperAmountCard({
       ) : (
         <div className="pd-amount-panel">
           <div className="pd-balance">
-            <span>${ledger.balance.toFixed(2)}</span>
-            <small>Open positions · realized {money(ledger.realizedPnl)}</small>
+            <span>${spendable.toFixed(2)}</span>
+            <small>vUSDC on Base</small>
           </div>
-          {openHere.length === 0 ? (
-            <>
-              <div className="pd-amount-input" aria-hidden="true">
-                <span>0</span>
-              </div>
-              <p className="pd-contracts">Contracts</p>
-            </>
-          ) : (
+          <div className="pd-amount-panel" style={{ display: "grid", gap: 8 }}>
+            <button type="button" className="pd-submit" disabled={busy} onClick={() => void submitChainSell("Up")}>
+              Sell Up
+            </button>
+            <button type="button" className="pd-submit" disabled={busy} onClick={() => void submitChainSell("Down")}>
+              Sell Down
+            </button>
+          </div>
+          {openHere.length === 0 ? null : (
             <ul className="tp-paper-pos">
               {openHere.map((p) => {
                 const live = liveCentsFor(p.side);

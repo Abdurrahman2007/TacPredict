@@ -4,15 +4,14 @@ import { Check, Gift, Sparkles, Star, Zap } from "lucide-react";
 import { CHECKIN_DAYS, formatCountdown, useDailyCheckin } from "@/lib/daily-checkin";
 import { useLoginDialog } from "@/components/login-dialog";
 import { useBaseWallet } from "@/lib/onchain/use-base-wallet";
-import { useWalletAccess } from "@/hooks/use-wallet-access";
 import { Link } from "@tanstack/react-router";
 import {
   isPriorityWallet,
   useWelcomeChest,
-  type OnchainBoxResult,
 } from "@/lib/rewards/welcome-chest";
 import { UsdcCoin, WelcomeChestBox } from "@/components/rewards/welcome-chest";
-import { usePaperLedger } from "@/lib/paper/ledger";
+import { claimCampaignOnchain, claimMysteryOnchain, claimWelcome } from "@/lib/tac-set/actions";
+import { useTacBalance } from "@/lib/tac-set/use-tac-balance";
 import { useTacPointsBalance } from "@/lib/tac-points";
 import { useProtocolUser } from "@/lib/protocol/use-auth-user";
 import "@/styles/rewards-checkin.css";
@@ -55,17 +54,15 @@ function RewardsClient() {
   const login = useLoginDialog();
   const wallet = useBaseWallet();
   const chest = useWelcomeChest();
-  const paper = usePaperLedger();
+  const tacBal = useTacBalance(wallet.address);
   const tac = useTacPointsBalance();
   const auth = useProtocolUser();
-  const access = useWalletAccess("/rewards");
   const { ready, status, remaining, canClaim, claim, nextDay } = useDailyCheckin();
   const [opening, setOpening] = useState(false);
   const [burst, setBurst] = useState<number | null>(null);
   const [chestError, setChestError] = useState("");
   const isConnected = Boolean(wallet.address);
-  /** Tradeable Virtual USDC = paper ledger (welcome box + check-in credits + trades). */
-  const virtualUsdc = isConnected ? paper.balance : 0;
+  const virtualUsdc = isConnected ? tacBal.usd : 0;
   const priority = isPriorityWallet(
     typeof window !== "undefined"
       ? (window as { ethereum?: { isCoinbaseWallet?: boolean; isFarcaster?: boolean } }).ethereum
@@ -80,60 +77,32 @@ function RewardsClient() {
   );
   const streak = status.data?.streak ?? 0;
   const claimedThrough = Math.min(streak, 7);
-  const showCheckin = chest.opened && !opening && burst == null;
+  const showCheckin = !opening && burst == null;
 
   function openChest() {
     // During a restore the wallet is about to reappear: do nothing rather
     // than open the connect modal for an already-connected wallet. login()
     // itself is also gated, so this is a second, belt-and-braces guard.
     if (wallet.restoring) return;
-    if (!wallet.address) {
+    if (!wallet.address || !wallet.provider) {
       login("/rewards");
       return;
     }
-    if (chest.opened || opening) return;
+    if (opening) return;
     setOpening(true);
     setChestError("");
-    if (chest.onchain) {
-      // The box is granted on Base by the reward wallet; the animation plays while that transaction confirms.
-      // A connected wallet that is not verified yet is verified first (one signature), then the box opens.
-      const address = wallet.address;
-      const started = Date.now();
-      void (async () => {
-        let res: OnchainBoxResult;
-        const verified = auth.user ? ({ ok: true } as const) : await access.run();
-        if (!verified.ok) {
-          res = {
-            ok: false,
-            message: verified.message || "Verify your wallet to open the box, then tap it again",
-          };
-        } else {
-          res = await chest.openOnchain(address);
-        }
-        const wait = Math.max(0, 1200 - (Date.now() - started));
-        window.setTimeout(() => {
-          const gasFail = !res.ok && /gas|unavailable|try again later/i.test(res.message);
-          const openedNow = res.ok || gasFail;
-          if (res.ok) {
-            if (res.amount !== null) setBurst(res.amount);
-          } else if (openedNow) {
-            const next = chest.open(address);
-            setBurst(next.amount);
-          } else {
-            setChestError(res.message);
-          }
-          window.setTimeout(() => setOpening(false), openedNow ? 900 : 0);
-        }, wait);
-      })();
-      return;
-    }
-    window.setTimeout(() => {
-      const next = chest.open(wallet.address!);
-      setBurst(next.amount);
-      window.setTimeout(() => {
-        setOpening(false);
-      }, 900);
-    }, 1200);
+    const address = wallet.address;
+    void (async () => {
+      const res = await claimMysteryOnchain({
+        provider: wallet.provider!,
+        address,
+        chainId: wallet.chainId,
+        switchToBase: wallet.switchToBase,
+      });
+      if (res.ok) setBurst(100);
+      else setChestError(res.message);
+      setOpening(false);
+    })();
   }
 
   const revealAmount = burst ?? chest.amount;
@@ -191,21 +160,21 @@ function RewardsClient() {
         </div>
       </header>
 
-      {!chest.opened || opening || burst != null ? (
+      {true ? (
         <section className="rw-card rw-chest" aria-labelledby="chest-title">
           <span className="rw-chip">
             <Gift size={13} aria-hidden /> One-time welcome
           </span>
           <h1 id="chest-title">Mystery reward box</h1>
           <p>
-            Win <strong>$50–$500</strong> Virtual USDC instantly.
+            Win <strong>$100</strong> Virtual USDC. The verified contract pays this same amount to every wallet.
           </p>
           <WelcomeChestBox
             opening={opening}
             amount={revealAmount}
             priority={Boolean(priority)}
             onOpen={openChest}
-            disabled={opening || chest.opened}
+            disabled={opening}
           />
           {!chest.opened ? (
             <button
@@ -328,6 +297,52 @@ function RewardsClient() {
           </section>
         </>
       ) : null}
+
+      <section className="rw-card" aria-label="On-chain claims">
+        <h2>Contract claims</h2>
+        <p>Welcome claim is $100 once. Campaign is $50 once. Both come from the new contracts.</p>
+        <button
+          type="button"
+          className="rw-btn"
+          onClick={() => {
+            if (!wallet.address || !wallet.provider) {
+              login("/rewards");
+              return;
+            }
+            void claimWelcome({
+              provider: wallet.provider,
+              address: wallet.address,
+              chainId: wallet.chainId,
+              switchToBase: wallet.switchToBase,
+            }).then((res) => setChestError(res.ok ? "Welcome claim sent" : res.message));
+          }}
+        >
+          Claim $100 welcome
+        </button>
+        <button
+          type="button"
+          className="rw-btn"
+          onClick={() => {
+            if (!wallet.address || !wallet.provider) {
+              login("/rewards");
+              return;
+            }
+            void claimCampaignOnchain({
+              provider: wallet.provider,
+              address: wallet.address,
+              chainId: wallet.chainId,
+              switchToBase: wallet.switchToBase,
+            }).then((res) => setChestError(res.ok ? "Campaign claim sent" : res.message));
+          }}
+        >
+          Claim $50 campaign
+        </button>
+        {chestError ? (
+          <p className="rw-msg" role="status">
+            {chestError}
+          </p>
+        ) : null}
+      </section>
 
       <section className="rw-card rw-tac" aria-labelledby="tac-title">
         <span className="rw-tac-icon" aria-hidden>
