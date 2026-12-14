@@ -167,7 +167,7 @@ function PortfolioPage() {
             Connecting…
           </button>
         ) : (
-          <Link to="/up-down" className="pf-pro-btn primary">
+          <Link to="/" className="pf-pro-btn primary">
             Trade
           </Link>
         )}
@@ -196,7 +196,7 @@ function PortfolioPage() {
           openCount === 0 ? (
             <div className="pf-pro-empty">
               <b>No open positions</b>
-              <Link to="/up-down">Trade a live market</Link>
+              <Link to="/">Trade a live market</Link>
             </div>
           ) : (
             <ul className="pf-pro-list">

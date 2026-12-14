@@ -1,21 +1,20 @@
 /* Portfolio — Coinbase / Robinhood inspired dark ledger */
 .pf.pf-pro {
-  --pf-bg: #070b16;
-  --pf-surface: #10182a;
-  --pf-line: #24304a;
-  --pf-text: #f4f7ff;
-  --pf-muted: #93a0bb;
+  --pf-bg: transparent;
+  --pf-surface: #161c21;
+  --pf-line: rgb(255 255 255 / 0.08);
+  --pf-text: #f4f7fa;
+  --pf-muted: #9aa6b2;
   --pf-up: #3dd68c;
-  --pf-down: #ff7b86;
-  --pf-blue: #7eb6ff;
-  max-width: 760px;
+  --pf-down: #ff5a63;
+  --pf-blue: #8eb6ff;
+  max-width: 640px;
   margin: 0 auto;
-  padding: 8px 16px 40px;
+  padding: 6px 16px 28px;
   color: var(--pf-text);
   display: flex;
   flex-direction: column;
-  gap: 18px;
-  animation: pf-in 0.45s cubic-bezier(0.22, 1, 0.36, 1) both;
+  gap: 16px;
 }
 
 .pf-pro-top {
@@ -62,23 +61,20 @@
 
 .pf-pro-hero {
   display: flex;
-  align-items: flex-end;
-  justify-content: space-between;
-  gap: 16px;
-  padding: 18px 18px 16px;
-  border-radius: 18px;
-  background:
-    radial-gradient(90% 120% at 0% 0%, #1d4ed833, transparent 55%),
-    var(--pf-surface);
-  border: 1px solid var(--pf-line);
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+  padding: 8px 4px 4px;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
 }
-
 .pf-pro-equity {
-  margin: 4px 0 6px;
-  font-size: clamp(36px, 8vw, 48px);
+  margin: 0;
+  font-size: 46px;
   font-weight: 700;
-  letter-spacing: -0.045em;
-  line-height: 1.05;
+  letter-spacing: -0.05em;
+  line-height: 1;
   font-variant-numeric: tabular-nums;
 }
 
@@ -106,17 +102,26 @@
   color: var(--pf-down);
 }
 
-.pf-pro-metrics {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 0;
-  border: 1px solid var(--pf-line);
-  border-radius: 16px;
-  background: var(--pf-surface);
-  overflow: hidden;
-}
+.pf-pro-metrics,
 .pf-pro-metrics-4 {
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+  border: 0;
+  background: transparent;
+  border-radius: 0;
+  overflow: visible;
+}
+.pf-pro-metrics > div {
+  gap: 4px;
+  padding: 16px;
+  border-radius: 20px;
+  background: var(--pf-surface);
+}
+.pf-pro-metrics > div + div {
+  border-left: 0;
+}
+.pf-pro-metrics strong {
+  font-size: 18px;
 }
 @media (min-width: 640px) {
   .pf-pro-metrics-4 {
@@ -180,8 +185,9 @@
   transform: scale(0.98);
 }
 .pf-pro-btn.primary {
-  background: #e8f1ff;
-  color: #07101f;
+  background: #148a45;
+  color: #f4fff8;
+  border-radius: 999px;
 }
 .pf-pro-btn.ghost {
   background: transparent;
@@ -193,38 +199,37 @@
 }
 
 .pf-pro-book {
-  border: 1px solid var(--pf-line);
-  border-radius: 18px;
-  background: #0c1322;
+  border: 0;
+  border-radius: 24px;
+  background: var(--pf-surface);
   overflow: hidden;
+  padding: 8px;
 }
-
 .pf-pro-tabs {
   display: grid;
   grid-template-columns: 1fr 1fr;
-  border-bottom: 1px solid var(--pf-line);
+  gap: 4px;
+  margin-bottom: 6px;
+  padding: 4px;
+  border: 0;
+  border-radius: 16px;
+  background: #0e1418;
 }
 .pf-pro-tabs button {
-  min-height: 48px;
+  min-height: 40px;
   border: 0;
+  border-radius: 12px;
   background: transparent;
   color: var(--pf-muted);
   font-size: 14px;
   font-weight: 650;
-  position: relative;
 }
 .pf-pro-tabs button.on {
-  color: var(--pf-text);
+  background: #2c363e;
+  color: #fff;
 }
 .pf-pro-tabs button.on::after {
-  content: "";
-  position: absolute;
-  left: 16px;
-  right: 16px;
-  bottom: 0;
-  height: 2px;
-  border-radius: 2px 2px 0 0;
-  background: var(--pf-blue);
+  display: none;
 }
 
 .pf-pro-list {
@@ -237,9 +242,10 @@
   align-items: center;
   justify-content: space-between;
   gap: 12px;
-  padding: 14px 14px;
-  border-top: 1px solid var(--pf-line);
-  animation: pf-row 0.35s ease both;
+  min-height: 76px;
+  padding: 14px 12px;
+  border-top: 0;
+  border-radius: 16px;
 }
 .pf-pro-list > li:first-child {
   border-top: 0;

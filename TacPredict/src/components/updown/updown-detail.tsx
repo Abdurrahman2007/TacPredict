@@ -276,8 +276,8 @@ export function UpDownDetail({
     );
   return (
     <div className="ud-page animate-enter">
-      <Link to="/up-down" className="ud-back">
-        <ArrowLeft size={16} /> Up/Down
+      <Link to="/" className="ud-back">
+        <ArrowLeft size={16} /> Home
       </Link>
 
       <div ref={hero}>

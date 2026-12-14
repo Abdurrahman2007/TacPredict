@@ -2,7 +2,7 @@ import { createFileRoute } from "@tanstack/react-router";
 import { useSuspenseQuery } from "@tanstack/react-query";
 import { UpDownSection } from "@/components/up-down-section";
 import { nativeMarketFeedQueryOptions } from "@/lib/protocol/market-feed.functions";
-import { parseDuration } from "@/lib/updown/window.mjs";
+import { HOME_MINUTES, parseDuration } from "@/lib/updown/window.mjs";
 import updownCss from "@/styles/updown.css?url";
 
 export const Route = createFileRoute("/up-down")({
@@ -17,15 +17,14 @@ export const Route = createFileRoute("/up-down")({
 });
 
 function UpDownPage() {
-  const { d } = Route.useSearch();
   const { data: feed } = useSuspenseQuery(nativeMarketFeedQueryOptions);
   return (
     <div className="animate-enter mx-auto max-w-5xl">
       <h1 className="sr-only">Up/Down</h1>
       <UpDownSection
-        key={d ?? 5}
-        initialMinutes={d}
         detailed
+        fixedMinutes={HOME_MINUTES}
+        showDaily
         markets={feed.markets}
         snapshotTime={feed.updatedAt}
       />
