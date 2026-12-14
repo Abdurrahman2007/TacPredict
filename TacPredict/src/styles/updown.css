@@ -803,6 +803,7 @@
 .tp-crypto-footer {
   display: flex;
   justify-content: space-between;
+  align-items: center;
   border-top: 1px solid #303a3f;
   padding-top: 10px;
   margin-top: 12px;
@@ -810,6 +811,13 @@
   font-weight: 500;
   color: #c9d4da;
   font-variant-numeric: tabular-nums;
+}
+.tp-live-mark {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  color: #ff6b66;
+  font-weight: 650;
 }
 .ud-home-card .ud-chart {
   min-height: 0;
@@ -1168,14 +1176,37 @@
   overflow-y: auto;
   overscroll-behavior: contain;
 }
+.ud-past-cluster {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex: none;
+  padding: 4px 4px 4px 6px;
+  border-radius: 999px;
+  border: 1px solid #2c3842;
+  background: #1c242b;
+}
+.ud-past-cluster .ud-pill {
+  min-height: 32px;
+  border: 0;
+  background: transparent;
+}
+.ud-history-title {
+  margin: 0 0 8px;
+  font-size: 20px;
+  font-weight: 700;
+  letter-spacing: -0.03em;
+}
 .ud-history-list > a {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 20px;
-  min-height: 56px;
-  padding: 10px 4px;
-  border-radius: 10px;
+  gap: 16px;
+  min-height: 64px;
+  margin-bottom: 8px;
+  padding: 12px 14px;
+  border-radius: 18px;
+  background: #182126;
   text-decoration: none;
   font-size: 18px;
 }

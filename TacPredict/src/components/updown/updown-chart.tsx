@@ -373,8 +373,14 @@ export const UpDownChart = memo(function UpDownChart({
             />
             {!compact && (
               <>
-                <rect x={W - R - 58} y={y(beat) - 22} width="54" height="16" rx="8" fill="#3a4250" />
-                <text x={W - R - 31} y={y(beat) - 11} textAnchor="middle" fontSize="9" fill="#d5dbe3">
+                <rect x={L + 6} y={Math.max(T, y(beat) - 28)} width="52" height="16" rx="8" fill="#3a4250" />
+                <text
+                  x={L + 32}
+                  y={Math.max(T, y(beat) - 28) + 11}
+                  textAnchor="middle"
+                  fontSize="9"
+                  fill="#d5dbe3"
+                >
                   Target
                 </text>
               </>

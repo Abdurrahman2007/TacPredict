@@ -82,70 +82,72 @@ export function WindowPills({
           <LineChart size={18} />
         </Link>
       )}
-      {recent.length > 0 && (
-        <span className="ud-result-dots" aria-label="Recent results">
-          {recent.map((item) => (
-            <span
-              key={item.start}
-              className={`ud-result-dot ${item.result!.outcome === "Up" ? "is-up" : "is-down"}`}
-              aria-label={item.result!.outcome}
-            >
-              {item.result!.outcome === "Up" ? "▴" : "▾"}
-            </span>
-          ))}
-        </span>
-      )}
-      <Dialog open={open} onOpenChange={setOpen}>
-        <DialogTrigger asChild>
-          <button type="button" className="ud-pill ud-past-trigger">
-            Past <ChevronDown size={15} className={open ? "ud-chevron-open" : undefined} />
-          </button>
-        </DialogTrigger>
-        <DialogContent className="ud-history-sheet" overlayClassName="ud-history-overlay">
-          <div className="ud-history-handle" aria-hidden="true" />
-          <DialogTitle className="sr-only">Past windows</DialogTitle>
-          <DialogDescription className="sr-only">
-            Choose a time to view its price history. Direction icons appear only when a result is
-            available.
-          </DialogDescription>
-          <div className="ud-history-list">
-            {past.map((w) => {
-              const result = windowResult(candles, w, gran);
-              return (
-                <Link
-                  key={w.start}
-                  {...link(w)}
-                  aria-current={w.start === selected.start ? "page" : undefined}
-                  onClick={() => setOpen(false)}
-                >
-                  <span className="ud-history-time">
-                    {result ? (
-                      <span
-                        className={`ud-history-result ${result.outcome === "Up" ? "is-up" : "is-down"}`}
-                        aria-label={result.outcome}
-                      >
-                        {result.outcome === "Up" ? "▴" : "▾"}
-                      </span>
-                    ) : (
-                      <Clock3
-                        size={18}
-                        className="ud-history-unknown"
-                        aria-label="Result not available"
-                      />
-                    )}
-                    {label(w)}
-                  </span>
-                  <span className="ud-history-day">
-                    {dayLabel(w.start, zone) === dayLabel(nowMs, zone)
-                      ? "Today"
-                      : dayLabel(w.start, zone)}
-                  </span>
-                </Link>
-              );
-            })}
-          </div>
-        </DialogContent>
-      </Dialog>
+      <div className="ud-past-cluster">
+        {recent.length > 0 && (
+          <span className="ud-result-dots" aria-label="Recent results">
+            {recent.map((item) => (
+              <span
+                key={item.start}
+                className={`ud-result-dot ${item.result!.outcome === "Up" ? "is-up" : "is-down"}`}
+                aria-label={item.result!.outcome}
+              >
+                {item.result!.outcome === "Up" ? "▴" : "▾"}
+              </span>
+            ))}
+          </span>
+        )}
+        <Dialog open={open} onOpenChange={setOpen}>
+          <DialogTrigger asChild>
+            <button type="button" className="ud-pill ud-past-trigger">
+              Past <ChevronDown size={15} className={open ? "ud-chevron-open" : undefined} />
+            </button>
+          </DialogTrigger>
+          <DialogContent className="ud-history-sheet" overlayClassName="ud-history-overlay">
+            <div className="ud-history-handle" aria-hidden="true" />
+            <DialogTitle className="ud-history-title">Past</DialogTitle>
+            <DialogDescription className="sr-only">
+              Choose a time to view its price history. Direction icons appear only when a result is
+              available.
+            </DialogDescription>
+            <div className="ud-history-list">
+              {past.map((w) => {
+                const result = windowResult(candles, w, gran);
+                return (
+                  <Link
+                    key={w.start}
+                    {...link(w)}
+                    aria-current={w.start === selected.start ? "page" : undefined}
+                    onClick={() => setOpen(false)}
+                  >
+                    <span className="ud-history-time">
+                      {result ? (
+                        <span
+                          className={`ud-history-result ${result.outcome === "Up" ? "is-up" : "is-down"}`}
+                          aria-label={result.outcome}
+                        >
+                          {result.outcome === "Up" ? "▴" : "▾"}
+                        </span>
+                      ) : (
+                        <Clock3
+                          size={18}
+                          className="ud-history-unknown"
+                          aria-label="Result not available"
+                        />
+                      )}
+                      {label(w)}
+                    </span>
+                    <span className="ud-history-day">
+                      {dayLabel(w.start, zone) === dayLabel(nowMs, zone)
+                        ? "Today"
+                        : dayLabel(w.start, zone)}
+                    </span>
+                  </Link>
+                );
+              })}
+            </div>
+          </DialogContent>
+        </Dialog>
+      </div>
       {ahead.map((w) => (
         <Link
           key={w.start}

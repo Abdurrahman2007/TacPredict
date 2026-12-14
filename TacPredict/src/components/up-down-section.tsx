@@ -228,10 +228,10 @@ function AssetCard({
         </Link>
       </div>
       <div className="tp-crypto-footer">
-        <span>Vol {formatLiq(vol)}</span>
-        {settlement.tier === "paper_only" ? null : (
-          <span>{settlement.tier === "unavailable" ? "Charts only" : "Live"}</span>
-        )}
+        <span className="tp-live-mark">
+          <span className="ud-dot" aria-hidden="true" /> Live
+        </span>
+        <span>Volume {formatLiq(vol)}</span>
       </div>
     </article>
   );
