@@ -1,0 +1,9 @@
+{
+  "name": "TacPredict Virtual USDC",
+  "symbol": "vUSDC",
+  "decimals": 6,
+  "chainId": 8453,
+  "chain": "Base",
+  "description": "Virtual USDC used only inside TacPredict. It is not Circle USDC and cannot be sent to another wallet.",
+  "logo": "https://tacpredict.fun/brand/vusdc-logo.jpg"
+}

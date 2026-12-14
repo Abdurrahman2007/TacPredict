@@ -11,3 +11,4 @@ export const BRAND_TOUCH_ICON_URL = `/brand/apple-touch-icon-v2.png?v=${BRAND_VE
 /** Official Coinbase Wallet mark from @coinbase/wallet-sdk (see public/brand/providers/SOURCES.md). */
 export const COINBASE_WALLET_ICON_URL = `/brand/providers/coinbase.svg?v=${BRAND_VERSION}`;
 export const COINBASE_WALLET_ICON_BACKGROUND = "#0052FF";
+export const VUSDC_LOGO_URL = `/brand/vusdc-logo.jpg?v=${BRAND_VERSION}`;

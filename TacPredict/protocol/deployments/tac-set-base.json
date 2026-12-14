@@ -1,0 +1,51 @@
+{
+  "network": "Base",
+  "chainId": 8453,
+  "status": "source-ready-not-deployed",
+  "compiler": {
+    "solc": "0.8.30",
+    "optimizer": true,
+    "runs": 200,
+    "viaIR": true,
+    "evmVersion": "shanghai"
+  },
+  "license": "MIT",
+  "logo": "https://tacpredict.fun/brand/vusdc-logo.jpg",
+  "metadata": "https://tacpredict.fun/brand/vusdc.json",
+  "token": {
+    "name": "TacPredict Virtual USDC",
+    "symbol": "vUSDC",
+    "decimals": 6,
+    "note": "Not Circle USDC. App-only. Normal wallets cannot transfer it."
+  },
+  "deployOrder": [
+    "TacRoles",
+    "TacUSDC",
+    "TacLedger",
+    "TacTreasury",
+    "TacPredictions",
+    "TacPerps",
+    "TacRewards"
+  ],
+  "constructors": {
+    "TacRoles": ["address admin"],
+    "TacUSDC": ["address admin", "string logoURI"],
+    "TacLedger": ["address admin", "address usdc"],
+    "TacTreasury": ["address admin", "address usdc", "uint256 claimAmount"],
+    "TacPredictions": ["address admin", "address usdc"],
+    "TacPerps": ["address admin", "address usdc"],
+    "TacRewards": ["address admin", "address ledger", "uint256 mysteryAmount"]
+  },
+  "afterDeploy": [
+    "TacUSDC.setMinter(TacLedger)",
+    "TacUSDC.setMover(TacTreasury, true)",
+    "TacUSDC.setMover(TacPredictions, true)",
+    "TacUSDC.setMover(TacPerps, true)",
+    "TacLedger.setModule(TacRewards, true)",
+    "TacLedger.setLocked(TacTreasury, true)",
+    "TacLedger.setLocked(TacPredictions, true)",
+    "TacLedger.setLocked(TacPerps, true)",
+    "TacLedger.credit(TacTreasury, claimPool, reason)"
+  ],
+  "addresses": {}
+}
