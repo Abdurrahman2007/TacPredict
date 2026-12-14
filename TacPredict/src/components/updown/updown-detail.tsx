@@ -61,6 +61,7 @@ export function UpDownDetail({
   loadedAt: number;
   initialSide?: "up" | "down" | undefined;
 }) {
+  const [chartType, setChartType] = useState<"line" | "candles">("line");
   const info = ASSETS[asset];
   const nowMs = useNow(loadedAt);
   const zone = useTimeZone();
@@ -144,7 +145,7 @@ export function UpDownDetail({
 
   const remaining = state === "live" ? w.end - nowMs : state === "upcoming" ? w.start - nowMs : 0;
   const countdown = formatCountdown(remaining);
-  const title = `${info.name} Up or Down · ${durationLabel(minutes)}`;
+  const title = `${info.short} Up or Down ${minutes < 60 ? `${minutes}m` : durationLabel(minutes)}`;
   const sameDay = dayLabel(w.start, zone) === dayLabel(w.end, zone);
   const windowText = `${dayLabel(w.start, zone)}, ${clock(w.start, zone)} – ${sameDay ? "" : `${dayLabel(w.end, zone)}, `}${clock(w.end, zone)}`;
 
@@ -287,49 +288,17 @@ export function UpDownDetail({
           </div>
         </div>
 
-        <dl className="ud-prices">
+        <dl className="ud-prices ud-beat-only">
           <div>
-            <dt
-              title={
-                poolOn
-                  ? "Reported round start price"
-                  : "Reference observation; settlement follows the market rules"
-              }
-            >
-              Beat
-            </dt>
+            <dt>Price to beat</dt>
             <dd>
               {shownBeat !== null
                 ? formatUsd(shownBeat, asset)
                 : state === "upcoming"
                   ? "Set at start"
-                  : poolOn
-                    ? "Waiting for the reading"
-                    : priceFeed.pending
-                      ? "Loading…"
-                      : "Pending"}
-            </dd>
-          </div>
-          <div>
-            <dt>
-              {state === "past"
-                ? poolOn || market
-                  ? "Final price"
-                  : "Last price"
-                : "Now"}
-            </dt>
-            <dd>
-              {shownCurrent !== null
-                ? formatUsd(shownCurrent, asset)
-                : priceFeed.pending
-                  ? "Loading…"
-                  : "—"}
-              {delta && deltaText && (
-                <span className="ud-delta" data-dir={delta.direction}>
-                  {delta.direction === "up" ? "▲" : delta.direction === "down" ? "▼" : ""}{" "}
-                  {deltaText}
-                </span>
-              )}
+                  : priceFeed.pending
+                    ? "Loading…"
+                    : "Pending"}
             </dd>
           </div>
         </dl>
@@ -338,7 +307,7 @@ export function UpDownDetail({
       <CoinGeckoChart
         asset={asset}
         window={w}
-        chartType="line"
+        chartType={chartType}
         evidence={
           poolOn
             ? { points: priceFeed.series, beat: poolBeat, source: "Reported round reference" }
@@ -355,7 +324,23 @@ export function UpDownDetail({
         candles={poolOn || !market ? undefined : split ? history.data?.candles : candles}
         gran={((split ? history.data?.granularity : spot.data?.granularity) ?? 60) * 1000}
         pastCount={pastCountFor(minutes)}
+        chartType={chartType}
+        onToggleChart={() => setChartType((t) => (t === "line" ? "candles" : "line"))}
       />
+      <dl className="ud-facts">
+        <div>
+          <dt>Volume</dt>
+          <dd>{formatLiq(paperVol)}</dd>
+        </div>
+        <div>
+          <dt>Ends</dt>
+          <dd>{clock(w.end, zone)}</dd>
+        </div>
+        <div>
+          <dt>Opened</dt>
+          <dd>{clock(w.start, zone)}</dd>
+        </div>
+      </dl>
 
       {poolOn && poolConfig.data ? (
         <>

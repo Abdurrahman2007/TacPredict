@@ -254,7 +254,7 @@ export const UpDownChart = memo(function UpDownChart({
     if (!geometry) return null;
     const { low, high, x, y, xs, ys } = geometry;
     const last = series[series.length - 1]!;
-    const color = "#3b6cff";
+    const color = chartType === "candles" ? "#3b6cff" : "#f0b429";
     const candles = candleBars;
     const lastColor = beat === null ? color : last.price >= beat ? "#28b357" : "#ff333d";
     const beatTagY =
@@ -341,22 +341,22 @@ export const UpDownChart = memo(function UpDownChart({
             )}
           </g>
         )}
-        {ticks
-          .filter(() => false)
-          .map((t) => (
+        {ticks.map((t) => (
             <g key={t}>
               <line
                 x1={L}
                 x2={W - R}
                 y1={y(t)}
                 y2={y(t)}
-                stroke="#27323a"
+                stroke="#ffffff"
+                strokeOpacity="0.08"
                 strokeWidth="1"
-                strokeDasharray="2 5"
               />
-              <text x={W - R + 8} y={y(t) + 4} fontSize="10.5" fill="#7d8b97">
-                {tick(t)}
-              </text>
+              {!compact && (
+                <text x={W - R + 8} y={y(t) + 4} fontSize="10.5" fill="#8b98a5">
+                  {tick(t)}
+                </text>
+              )}
             </g>
           ))}
         {beat !== null && (
@@ -366,11 +366,19 @@ export const UpDownChart = memo(function UpDownChart({
               x2={W - R}
               y1={y(beat)}
               y2={y(beat)}
-              stroke="#9fb0c8"
-              strokeOpacity=".45"
+              stroke="#f0b429"
+              strokeOpacity=".7"
               strokeWidth="1"
-              strokeDasharray="4 5"
+              strokeDasharray="4 4"
             />
+            {!compact && (
+              <>
+                <rect x={W - R - 58} y={y(beat) - 22} width="54" height="16" rx="8" fill="#3a4250" />
+                <text x={W - R - 31} y={y(beat) - 11} textAnchor="middle" fontSize="9" fill="#d5dbe3">
+                  Target
+                </text>
+              </>
+            )}
             <rect x={W - R + 4} y={beatTagY - 9} width={R - 4} height="18" rx="9" fill="#2a333a" />
             <text x={W - R + 8} y={beatTagY + 4} fontSize="10.5" fill="#e8edf3">
               {tick(beat)}
