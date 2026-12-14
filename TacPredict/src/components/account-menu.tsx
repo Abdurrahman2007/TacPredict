@@ -15,7 +15,7 @@ import {
   EyeOff,
   Percent,
   Gift,
-  Trophy,
+  ChartCandlestick,
   Pencil,
   Wallet,
 } from "lucide-react";
@@ -179,11 +179,11 @@ export function AccountMenu() {
                 </Link>
                 <Link to="/rewards" onClick={() => setOpen(false)}>
                   <Gift size={21} />
-                  Rewards
+                  Reward
                 </Link>
-                <Link to="/ranking" onClick={() => setOpen(false)}>
-                  <Trophy size={21} />
-                  Ranking
+                <Link to="/perp" onClick={() => setOpen(false)}>
+                  <ChartCandlestick size={21} />
+                  Perp
                 </Link>
                 <Link to="/referrals" onClick={() => setOpen(false)}>
                   <Users size={21} />

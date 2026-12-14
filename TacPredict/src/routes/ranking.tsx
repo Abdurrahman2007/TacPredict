@@ -1,4 +1,4 @@
-import { createFileRoute, Link } from "@tanstack/react-router";
+import { createFileRoute, Link, redirect } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
 import { useEffect, useState, useSyncExternalStore } from "react";
 import { ArrowLeft, ChevronLeft, ChevronRight, Crown, Trophy } from "lucide-react";
@@ -13,6 +13,9 @@ import "@/styles/ranking-board.css";
 import "@/styles/ranking-v2.css";
 
 export const Route = createFileRoute("/ranking")({
+  beforeLoad: () => {
+    throw redirect({ to: "/" });
+  },
   head: () => ({ meta: [{ title: "Ranking — TacPredict" }] }),
   validateSearch: (s: Record<string, unknown>): { trader?: string; page?: number } => ({
     ...(isWallet(s["trader"]) ? { trader: s["trader"].toLowerCase() } : {}),

@@ -14,6 +14,7 @@ import { Route as AccountRouteImport } from './routes/account'
 import { Route as AdminRouteImport } from './routes/admin'
 import { Route as AuthRouteImport } from './routes/auth'
 import { Route as ProfileRouteImport } from './routes/profile'
+import { Route as PerpRouteImport } from './routes/perp'
 import { Route as RankingRouteImport } from './routes/ranking'
 import { Route as ReferralsRouteImport } from './routes/referrals'
 import { Route as RewardsRouteImport } from './routes/rewards'
@@ -55,6 +56,11 @@ const AuthRoute = AuthRouteImport.update({
 const ProfileRoute = ProfileRouteImport.update({
   id: '/profile',
   path: '/profile',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const PerpRoute = PerpRouteImport.update({
+  id: '/perp',
+  path: '/perp',
   getParentRoute: () => rootRouteImport,
 } as any)
 const RankingRoute = RankingRouteImport.update({
@@ -149,6 +155,7 @@ export interface FileRoutesByFullPath {
   '/admin': typeof AdminRouteWithChildren
   '/auth': typeof AuthRoute
   '/profile': typeof ProfileRoute
+  '/perp': typeof PerpRoute
   '/ranking': typeof RankingRoute
   '/referrals': typeof ReferralsRoute
   '/rewards': typeof RewardsRoute
@@ -172,6 +179,7 @@ export interface FileRoutesByTo {
   '/account': typeof AccountRoute
   '/auth': typeof AuthRoute
   '/profile': typeof ProfileRoute
+  '/perp': typeof PerpRoute
   '/ranking': typeof RankingRoute
   '/referrals': typeof ReferralsRoute
   '/rewards': typeof RewardsRoute
@@ -197,6 +205,7 @@ export interface FileRoutesById {
   '/admin': typeof AdminRouteWithChildren
   '/auth': typeof AuthRoute
   '/profile': typeof ProfileRoute
+  '/perp': typeof PerpRoute
   '/ranking': typeof RankingRoute
   '/referrals': typeof ReferralsRoute
   '/rewards': typeof RewardsRoute
@@ -223,6 +232,7 @@ export interface FileRouteTypes {
     | '/admin'
     | '/auth'
     | '/profile'
+    | '/perp'
     | '/ranking'
     | '/referrals'
     | '/rewards'
@@ -246,6 +256,7 @@ export interface FileRouteTypes {
     | '/account'
     | '/auth'
     | '/profile'
+    | '/perp'
     | '/ranking'
     | '/referrals'
     | '/rewards'
@@ -270,6 +281,7 @@ export interface FileRouteTypes {
     | '/admin'
     | '/auth'
     | '/profile'
+    | '/perp'
     | '/ranking'
     | '/referrals'
     | '/rewards'
@@ -295,6 +307,7 @@ export interface RootRouteChildren {
   AdminRoute: typeof AdminRouteWithChildren
   AuthRoute: typeof AuthRoute
   ProfileRoute: typeof ProfileRoute
+  PerpRoute: typeof PerpRoute
   RankingRoute: typeof RankingRoute
   ReferralsRoute: typeof ReferralsRoute
   RewardsRoute: typeof RewardsRoute
@@ -346,6 +359,13 @@ declare module '@tanstack/react-router' {
       path: '/profile'
       fullPath: '/profile'
       preLoaderRoute: typeof ProfileRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/perp': {
+      id: '/perp'
+      path: '/perp'
+      fullPath: '/perp'
+      preLoaderRoute: typeof PerpRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/ranking': {
@@ -490,6 +510,7 @@ const rootRouteChildren: RootRouteChildren = {
   AdminRoute: AdminRouteWithChildren,
   AuthRoute: AuthRoute,
   ProfileRoute: ProfileRoute,
+  PerpRoute: PerpRoute,
   RankingRoute: RankingRoute,
   ReferralsRoute: ReferralsRoute,
   RewardsRoute: RewardsRoute,

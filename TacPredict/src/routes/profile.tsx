@@ -45,19 +45,10 @@ function PortfolioPage() {
     [ledger.positions],
   );
   const available = disconnected ? 0 : ledger.balance;
-  const equity = disconnected ? 0 : ledger.balance + positionValue;
-  const realized = disconnected ? 0 : ledger.realizedPnl;
   const openCount = disconnected ? 0 : ledger.positions.length;
-  const settled = useMemo(() => {
-    if (disconnected) return { wins: 0, total: 0 };
-    const sells = ledger.trades.filter((t) => t.kind === "sell" && t.realizedPnl != null);
-    return {
-      wins: sells.filter((t) => (t.realizedPnl ?? 0) > 0).length,
-      total: sells.length,
-    };
-  }, [disconnected, ledger.trades]);
-  const winRate = settled.total > 0 ? (settled.wins / settled.total) * 100 : null;
-  const pnlTone = realized > 0 ? "up" : realized < 0 ? "down" : "";
+  const volume = disconnected
+    ? 0
+    : ledger.trades.reduce((sum, t) => sum + (t.kind === "buy" ? t.usdc : 0), 0);
 
   async function copyAddress() {
     if (!wallet.address) {
@@ -90,22 +81,7 @@ function PortfolioPage() {
   return (
     <main className="pf pf-pro">
       <header className="pf-pro-top">
-        <div>
-          <p className="pf-pro-label">Portfolio</p>
-          <button
-            type="button"
-            className="pf-pro-addr"
-            onClick={() => void copyAddress()}
-            aria-label={disconnected ? "Connect wallet" : "Copy wallet address"}
-          >
-            {disconnected
-              ? wallet.restoring
-                ? "Connecting…"
-                : "Not connected"
-              : `${wallet.address!.slice(0, 6)}…${wallet.address!.slice(-4)}`}
-            {!disconnected ? <Copy size={12} aria-hidden /> : null}
-          </button>
-        </div>
+        <h1 className="pf-pro-title">Portfolio</h1>
         <button
           type="button"
           className="pf-pro-icon"
@@ -117,43 +93,31 @@ function PortfolioPage() {
         </button>
       </header>
 
-      <section className="pf-pro-hero" aria-label="Portfolio value">
-        <div>
-          <p className="pf-pro-label">Virtual USDC</p>
-          <h1 className="pf-pro-equity">{money(equity, hidden)}</h1>
-        </div>
-        <p className={`pf-pro-pnl ${pnlTone}`}>
-          <span>Realized</span>
-          {signedMoney(realized, hidden)}
-        </p>
+      <section className="pf-pro-hero" aria-label="Balance">
+        <p className="pf-pro-label">Balance</p>
+        <h2 className="pf-pro-equity">{money(available, hidden)}</h2>
+        <button type="button" className="pf-pro-addr" onClick={() => void copyAddress()}>
+          {disconnected
+            ? wallet.restoring
+              ? "Connecting…"
+              : "Not connected"
+            : `${wallet.address!.slice(0, 6)}…${wallet.address!.slice(-4)}`}
+          {!disconnected ? <Copy size={12} aria-hidden /> : null}
+        </button>
       </section>
 
-      <section className="pf-pro-metrics pf-pro-metrics-4" aria-label="Portfolio summary">
-        <div>
-          <span>Net value</span>
-          <strong>{money(equity, hidden)}</strong>
-        </div>
-        <div>
-          <span>Open positions</span>
-          <strong>
-            {money(disconnected ? 0 : positionValue, hidden)}
-            <small className="pf-pro-metric-sub">
-              {disconnected ? "0" : String(openCount)} open
-            </small>
-          </strong>
-        </div>
+      <section className="pf-pro-metrics" aria-label="Portfolio summary">
         <div>
           <span>Available</span>
           <strong>{money(available, hidden)}</strong>
         </div>
         <div>
-          <span>Win rate</span>
-          <strong className={pnlTone || undefined}>
-            {hidden ? "••••" : winRate == null ? "—" : `${winRate.toFixed(0)}%`}
-            <small className={`pf-pro-metric-sub ${pnlTone}`}>
-              {signedMoney(realized, hidden)} realized
-            </small>
-          </strong>
+          <span>Positions</span>
+          <strong>{money(disconnected ? 0 : positionValue, hidden)}</strong>
+        </div>
+        <div>
+          <span>Volume</span>
+          <strong>{money(volume, hidden)}</strong>
         </div>
       </section>
 
@@ -171,9 +135,6 @@ function PortfolioPage() {
             Trade
           </Link>
         )}
-        <Link to="/rewards" className="pf-pro-btn ghost">
-          Rewards
-        </Link>
       </div>
 
       <section className="pf-pro-book" aria-label="Holdings">

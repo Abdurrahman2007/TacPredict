@@ -1,7 +1,7 @@
 import { AccountProvider } from "./account-provider";
 import { AccountMenu } from "./account-menu";
 import { Link } from "@tanstack/react-router";
-import { House, Gift, Wallet, Trophy } from "lucide-react";
+import { House, Gift, Wallet, ChartCandlestick } from "lucide-react";
 import type { ReactNode } from "react";
 import { BrandMark } from "./brand-mark";
 import "@/styles/ios-polish.css";
@@ -11,8 +11,8 @@ import { WalletNotice } from "./wallet-notice";
 /** Crypto-first shell: Markets list removed from nav; Rewards replaces that slot. */
 const navItems = [
   { to: "/" as const, label: "Home", icon: House, portfolio: false },
-  { to: "/rewards" as const, label: "Rewards", icon: Gift, portfolio: false },
-  { to: "/ranking" as const, label: "Ranking", icon: Trophy, portfolio: false },
+  { to: "/perp" as const, label: "Perp", icon: ChartCandlestick, portfolio: false },
+  { to: "/rewards" as const, label: "Reward", icon: Gift, portfolio: false },
   { to: "/profile" as const, label: "Portfolio", icon: Wallet, portfolio: true },
 ];
 export function AppShell({ children }: { children: ReactNode }) {
@@ -26,8 +26,8 @@ function ShellContent({ children }: { children: ReactNode }) {
   return (
     <div className="min-h-dvh bg-background text-foreground">
       <WalletNotice />
-      <header className="app-header hd-v2 sticky top-0 z-40 backdrop-blur-2xl">
-        <div className="mx-auto flex h-[4.25rem] max-w-6xl items-center gap-3 px-4 sm:px-6">
+      <header className="app-header hd-v2 sticky top-0 z-40">
+        <div className="mx-auto flex h-14 max-w-6xl items-center gap-3 px-4 sm:px-6">
           <Link
             to="/"
             className="app-header-brand hd-brand group flex min-w-0 items-center gap-3"

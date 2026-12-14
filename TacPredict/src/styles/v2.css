@@ -419,15 +419,12 @@ html body .wm-list .wm-logout svg {
 
 /* ---------- Header v2 ---------- */
 html body .hd-v2 {
-  border-bottom: 0;
-  background: linear-gradient(180deg, #0f161acc, #0f161a99);
+  border-bottom: 1px solid rgb(255 255 255 / 0.06);
+  background: rgb(10 14 18 / 0.92);
+  backdrop-filter: blur(18px);
 }
 html body .hd-v2::after {
-  content: "";
-  position: absolute;
-  inset: auto 0 0 0;
-  height: 1px;
-  background: linear-gradient(90deg, transparent, #5b7cff55, #ffffff1f 50%, #b14dff44, transparent);
+  display: none;
 }
 .hd-logo {
   position: relative;
@@ -445,11 +442,52 @@ html body .hd-v2::after {
   object-fit: contain;
   mix-blend-mode: screen;
 }
+.perp-soon {
+  max-width: 520px;
+  margin: 28px auto 0;
+  padding: 8px 4px 24px;
+}
+.perp-kicker {
+  margin: 0;
+  color: #9aa6b2;
+  font-size: 13px;
+  font-weight: 650;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+.perp-soon h1 {
+  margin: 8px 0 0;
+  font-size: 40px;
+  font-weight: 720;
+  letter-spacing: -0.045em;
+}
+.perp-copy {
+  margin: 10px 0 0;
+  max-width: 36ch;
+  color: #9aa6b2;
+  font-size: 16px;
+  line-height: 1.45;
+}
+.perp-card {
+  display: grid;
+  gap: 10px;
+  margin-top: 28px;
+}
+.perp-card span {
+  display: flex;
+  align-items: center;
+  min-height: 64px;
+  padding: 0 18px;
+  border-radius: 18px;
+  background: #161c21;
+  color: #d5dee6;
+  font-size: 16px;
+  font-weight: 650;
+  letter-spacing: -0.02em;
+}
 .hd-name {
-  background: linear-gradient(90deg, #fff, #cdd8ff);
-  -webkit-background-clip: text;
-  background-clip: text;
-  color: transparent;
+  color: #f4f7fa;
+  font-weight: 680;
 }
 .hd-live {
   display: inline-flex;

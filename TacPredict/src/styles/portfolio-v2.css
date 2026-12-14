@@ -102,14 +102,16 @@
   color: var(--pf-down);
 }
 
-.pf-pro-metrics,
-.pf-pro-metrics-4 {
-  grid-template-columns: 1fr 1fr;
-  gap: 10px;
-  border: 0;
-  background: transparent;
-  border-radius: 0;
-  overflow: visible;
+.pf-pro-title {
+  margin: 0;
+  font-size: 32px;
+  font-weight: 720;
+  letter-spacing: -0.04em;
+}
+.pf-pro-metrics {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
 }
 .pf-pro-metrics > div {
   gap: 4px;
@@ -164,8 +166,7 @@
 
 .pf-pro-cta {
   display: grid;
-  grid-template-columns: 1.35fr 1fr;
-  gap: 10px;
+  grid-template-columns: 1fr;
 }
 .pf-pro-btn {
   display: inline-flex;
