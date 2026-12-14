@@ -16,14 +16,17 @@ import { priceToBeat, seriesForWindow, thin, type UpDownAsset, type Win } from "
 export function usePriceWindow(asset: UpDownAsset, selected: Win, now = Date.now(), dense = true) {
   const snapshot = useQuery(cryptoMarketQueryOptions);
   const history = useQuery(cryptoHistoryQueryOptions(asset));
-  const lookback = Math.min(
-    18000,
-    Math.max(
-      120,
-      selected.minutes,
-      Math.ceil(Math.max(0, now - selected.start) / 3600000) * 60 + 60,
-    ),
-  );
+  const lookback =
+    selected.minutes >= 1440
+      ? 180
+      : Math.min(
+          18000,
+          Math.max(
+            120,
+            selected.minutes,
+            Math.ceil(Math.max(0, now - selected.start) / 3600000) * 60 + 60,
+          ),
+        );
   const spot = useQuery({
     ...referenceWindowQueryOptions(asset, lookback),
     enabled: dense && now > 0,

@@ -63,16 +63,17 @@ export function UpDownDetail({
 }) {
   const [chartType, setChartType] = useState<"line" | "candles">("line");
   const info = ASSETS[asset];
-  const nowMs = useNow(loadedAt);
+  const nowMs = useNow(loadedAt || (typeof window === "undefined" ? 0 : Date.now()));
   const zone = useTimeZone();
   const w = resolveWindow(windowParam, nowMs, minutes);
   const state = windowState(w, nowMs);
 
   // Short windows use one request for the chart and the "Past" list. Long windows (1h and up)
   // use a second, coarser request for the list so the chart keeps fine candles.
-  const chartNeeded = Math.ceil((nowMs - w.start) / 60000) + 10;
+  const daily = minutes >= 1440;
+  const chartNeeded = daily ? 180 : Math.ceil((nowMs - w.start) / 60000) + 10;
   const pastNeeded = minutes * (pastCountFor(minutes) + 1) + 10;
-  const split = minutes >= 60;
+  const split = minutes >= 60 && !daily;
   const spot = useQuery(
     spotWindowQueryOptions(
       asset,

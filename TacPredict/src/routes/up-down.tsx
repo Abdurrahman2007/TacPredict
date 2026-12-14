@@ -1,8 +1,6 @@
-import { createFileRoute } from "@tanstack/react-router";
-import { useSuspenseQuery } from "@tanstack/react-query";
-import { UpDownSection } from "@/components/up-down-section";
-import { nativeMarketFeedQueryOptions } from "@/lib/protocol/market-feed.functions";
-import { HOME_MINUTES, parseDuration } from "@/lib/updown/window.mjs";
+import { createFileRoute, useNavigate } from "@tanstack/react-router";
+import { useEffect } from "react";
+import { parseDuration } from "@/lib/updown/window.mjs";
 import updownCss from "@/styles/updown.css?url";
 
 export const Route = createFileRoute("/up-down")({
@@ -12,22 +10,13 @@ export const Route = createFileRoute("/up-down")({
     links: [{ rel: "stylesheet", href: updownCss }],
     meta: [{ title: "Up/Down — TacPredict" }],
   }),
-  loader: ({ context }) => context.queryClient.ensureQueryData(nativeMarketFeedQueryOptions),
   component: UpDownPage,
 });
 
 function UpDownPage() {
-  const { data: feed } = useSuspenseQuery(nativeMarketFeedQueryOptions);
-  return (
-    <div className="animate-enter mx-auto max-w-5xl">
-      <h1 className="sr-only">Up/Down</h1>
-      <UpDownSection
-        detailed
-        fixedMinutes={HOME_MINUTES}
-        showDaily
-        markets={feed.markets}
-        snapshotTime={feed.updatedAt}
-      />
-    </div>
-  );
+  const navigate = useNavigate();
+  useEffect(() => {
+    void navigate({ to: "/", replace: true });
+  }, [navigate]);
+  return null;
 }
