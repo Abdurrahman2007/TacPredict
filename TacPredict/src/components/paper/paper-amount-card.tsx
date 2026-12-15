@@ -61,6 +61,7 @@ export function PaperAmountCard({
   const [amount, setAmount] = useState("");
   const [notice, setNotice] = useState("");
   const [popup, setPopup] = useState("");
+  const [popupHref, setPopupHref] = useState("");
   const tradeLock = useRef(false);
 
   // After a few seconds of preparing, let the user tap to nudge setup instead of a dead button.
@@ -110,6 +111,8 @@ export function PaperAmountCard({
     }
     setBusy(true);
     setNotice("");
+    setPopupHref("");
+    setPopup("Confirm the transaction in your wallet");
     const res = await executeTacBuy({
       provider: wallet.provider,
       address: wallet.address,
@@ -118,12 +121,18 @@ export function PaperAmountCard({
       key: market.id,
       side,
       amount: usdc.toFixed(2),
-      onStatus: setNotice,
+      onStatus: (text) => {
+        setNotice(text);
+        setPopup(text);
+      },
     });
-    setNotice(res.ok ? `Bought $${res.usdc.toFixed(2)} ${side}` : res.message);
     if (res.ok) {
+      setPopup(`Bought $${res.usdc.toFixed(2)} ${side}`);
+      setPopupHref(`https://basescan.org/tx/${res.hash}`);
       setAmount("");
       setMode("sell");
+    } else {
+      setPopup(res.message);
     }
     setBusy(false);
   }
@@ -139,6 +148,8 @@ export function PaperAmountCard({
     }
     setBusy(true);
     setNotice("");
+    setPopupHref("");
+    setPopup("Confirm the transaction in your wallet");
     const res = await executeTacSell({
       provider: wallet.provider,
       address: wallet.address,
@@ -146,9 +157,17 @@ export function PaperAmountCard({
       switchToBase: wallet.switchToBase,
       key: market.id,
       side,
-      onStatus: setNotice,
+      onStatus: (text) => {
+        setNotice(text);
+        setPopup(text);
+      },
     });
-    setNotice(res.ok ? `Sold $${res.usdc.toFixed(2)} ${side}` : res.message);
+    if (res.ok) {
+      setPopup(`Sold $${res.usdc.toFixed(2)} ${side}`);
+      setPopupHref(`https://basescan.org/tx/${res.hash}`);
+    } else {
+      setPopup(res.message);
+    }
     setBusy(false);
   }
 
@@ -216,7 +235,12 @@ export function PaperAmountCard({
         <div className="fixed inset-0 z-[70] grid place-items-center bg-black/75 p-4" role="dialog" aria-modal="true">
           <div className="w-full max-w-sm rounded-3xl bg-black p-6 text-white">
             <p className="text-lg font-semibold">{popup}</p>
-            <button type="button" className="mt-5 h-11 w-full rounded-full bg-white font-semibold text-black" onClick={() => setPopup("")}>
+            {popupHref ? (
+              <a className="mt-3 block text-sm text-white/70 underline" href={popupHref} target="_blank" rel="noreferrer">
+                View transaction
+              </a>
+            ) : null}
+            <button type="button" className="mt-5 h-11 w-full rounded-full bg-white font-semibold text-black" onClick={() => { setPopup(""); setPopupHref(""); }}>
               OK
             </button>
           </div>
