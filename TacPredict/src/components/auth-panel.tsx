@@ -2,6 +2,7 @@ import { useEffect, useRef } from "react";
 import { useNavigate } from "@tanstack/react-router";
 import { useDynamicContext } from "@dynamic-labs/sdk-react-core";
 import { ArrowRight, Loader2 } from "lucide-react";
+import { FarcasterSignIn } from "@/components/farcaster-sign-in";
 import { safeAuthNext, type AuthNext } from "@/lib/auth-config";
 import { useBaseWallet } from "@/lib/onchain/use-base-wallet";
 
@@ -45,6 +46,7 @@ export function AuthPanel({
   const disabled = loading || signedIn;
 
   return (
+    <>
     <button
       type="button"
       className="auth-cta"
@@ -68,5 +70,17 @@ export function AuthPanel({
         </>
       )}
     </button>
+    <div className="mt-3">
+      <FarcasterSignIn
+        disabled={disabled}
+        compact
+        onSuccess={async () => {
+          if (onSuccess) onSuccess();
+          else void navigate({ to: safeAuthNext(next) });
+        }}
+        onError={() => {}}
+      />
+    </div>
+    </>
   );
 }

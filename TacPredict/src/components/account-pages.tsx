@@ -16,6 +16,7 @@ import { OwnProfile } from "./own-profile";
 import { useAccount } from "./account-provider";
 import { useBaseWallet } from "@/lib/onchain/use-base-wallet";
 import { useWalletAccess } from "@/hooks/use-wallet-access";
+import { FarcasterSignIn } from "./farcaster-sign-in";
 import { InitialAvatar } from "./initial-avatar";
 import { accountApi } from "@/lib/accounts/client";
 import { normalizeUsername } from "@/lib/accounts/rules.mjs";
@@ -46,6 +47,12 @@ export function AccountGate({ children }: { children: React.ReactNode }) {
           <ArrowUpRight size={17} />
         </button>
         <small>No transaction or token approval.</small>
+        <FarcasterSignIn
+          disabled={access.busy || access.restoring}
+          compact
+          onSuccess={async () => {}}
+          onError={() => {}}
+        />
         {access.error && (
           <p role="alert" className="account-error">
             {access.error}

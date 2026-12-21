@@ -31,16 +31,21 @@ export function useWalletAccess(next: AuthNext = "/") {
       return { ok: false, message: "" };
     }
     if (state !== "verify") return { ok: true };
+    const injected = (window as unknown as { ethereum?: typeof provider }).ethereum;
+    const signer = provider ?? (injected?.request ? injected : null);
     const fail = (message: string) => {
       setError(message);
       showWalletNotice(message);
       return { ok: false as const, message };
     };
-    if (!provider) return fail("Your wallet is still starting. Try again in a moment.");
+    if (!signer) {
+      login(next, { forceWallet: true });
+      return { ok: false, message: "" };
+    }
     setBusy(true);
     try {
       if (address) markSiweAttempt(address);
-      await signInWithEthereumWallet(provider, address, chainId);
+      await signInWithEthereumWallet(signer, address, chainId);
       return { ok: true };
     } catch (cause) {
       const text = cause instanceof Error ? cause.message : "";

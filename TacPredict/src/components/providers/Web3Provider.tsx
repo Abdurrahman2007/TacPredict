@@ -1,4 +1,5 @@
 import { DynamicContextProvider } from "@dynamic-labs/sdk-react-core";
+import { SocialSignInProviderEnum } from "@dynamic-labs/sdk-api-core";
 import { EthereumWalletConnectors } from "@dynamic-labs/ethereum";
 import { DynamicWagmiConnector } from "@dynamic-labs/wagmi-connector";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
@@ -12,6 +13,7 @@ import { wagmiConfig } from "@/lib/web3/config";
 import { BaseWalletProvider } from "@/lib/onchain/wallet";
 import { WagmiBaseBridge } from "./wagmi-base-bridge";
 import { DynamicWalletBridge } from "./dynamic-wallet-bridge";
+import type { WalletOption } from "@dynamic-labs/sdk-react-core";
 
 function Web3Effects() {
   useWalletSync();
@@ -51,22 +53,30 @@ const BASE_MAINNET: DynamicNetwork = {
   iconUrls: ["https://app.dynamic.xyz/assets/networks/base.svg"],
 };
 
-/**
- * Base only: whatever else is enabled in the Dynamic dashboard, the modal and
- * wallets only ever see Base mainnet (8453). Module-level so the reference is
- * stable — Dynamic re-initialises when this callback changes identity.
- */
 const baseOnlyNetworks: EvmNetworksOverride = (dashboardNetworks) => {
   const base = dashboardNetworks.find((n) => Number(n.chainId) === BASE_CHAIN_ID);
   return [base ?? BASE_MAINNET];
 };
 
-/**
- * Official modal, centred on screen on every device with a dimmed + blurred backdrop.
- * Dynamic's own stylesheet turns the modal into a bottom sheet at <= 640px
- * (`.modal{bottom:0;top:auto}`), so those rules are overridden here (SDK 5.17 class names,
- * injected into Dynamic's shadow DOM via `cssOverrides`).
- */
+/** One working wallet. Coinbase and every other branded wallet stay hidden. */
+function walletsFilter(options: WalletOption[]): WalletOption[] {
+  const hidden = /coinbase/i;
+  const usable = options.filter((wallet) => !hidden.test(`${wallet.key} ${wallet.name}`));
+  const preferred =
+    usable.find((wallet) => /walletconnect|injected|metamask|browser/i.test(wallet.key)) ??
+    usable[0];
+  if (!preferred) return [];
+  return [{ ...preferred, name: "Wallet" }];
+}
+
+function socialProvidersFilter(providers: SocialSignInProviderEnum[]) {
+  const allowed = new Set<SocialSignInProviderEnum>([
+    SocialSignInProviderEnum.Google,
+    SocialSignInProviderEnum.Farcaster,
+  ]);
+  return providers.filter((provider) => allowed.has(provider));
+}
+
 const DYNAMIC_MODAL_CSS = `
 .modal-component__backdrop {
   background: rgba(6, 9, 13, 0.72) !important;
@@ -100,8 +110,8 @@ type Web3ProviderProps = {
 };
 
 /**
- * Official Dynamic auth UI (DynamicContextProvider modal) + wagmi for TacPredict.
- * Login methods / branding come from Dynamic Console for this environmentId.
+ * Official Dynamic auth UI. Login methods: Wallet, Google, Farcaster, Email.
+ * Coinbase is filtered out even if the Dynamic dashboard still lists it.
  */
 export function Web3Provider({ children, queryClient }: Web3ProviderProps) {
   return (
@@ -111,11 +121,11 @@ export function Web3Provider({ children, queryClient }: Web3ProviderProps) {
           environmentId: DYNAMIC_ENVIRONMENT_ID,
           walletConnectors: [EthereumWalletConnectors],
           initialAuthenticationMode: "connect-and-sign",
-          // Official Dynamic modal styles (Console theme) via shadow DOM.
           shadowDOMEnabled: true,
           cssOverrides: DYNAMIC_MODAL_CSS,
-          // Base only (8453) — no other EVM chain is offered anywhere.
           overrides: { evmNetworks: baseOnlyNetworks },
+          walletsFilter,
+          socialProvidersFilter,
           walletConnectPreferredChains: [`eip155:${BASE_CHAIN_ID}`],
           appName: "TacPredict",
           appLogoUrl: dynamicAppLogoUrl(),

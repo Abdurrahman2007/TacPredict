@@ -5,6 +5,7 @@ import { Copy, Eye, EyeOff } from "lucide-react";
 import { useWalletAccess } from "@/hooks/use-wallet-access";
 import { useBaseWallet } from "@/lib/onchain/use-base-wallet";
 import { usePaperLedger, type PaperPosition } from "@/lib/paper/ledger";
+import { useTacBalance } from "@/lib/tac-set/use-tac-balance";
 import "@/styles/portfolio-v2.css";
 
 export const Route = createFileRoute("/profile")({
@@ -33,6 +34,7 @@ function PortfolioPage() {
   const wallet = useBaseWallet();
   const access = useWalletAccess("/profile");
   const ledger = usePaperLedger();
+  const tac = useTacBalance(wallet.address);
   const [hidden, setHidden] = useOverviewPrivacy();
   const [tab, setTab] = useState<"positions" | "history">("positions");
   const [confirm, setConfirm] = useState<string | null>(null);
@@ -44,7 +46,7 @@ function PortfolioPage() {
     () => ledger.positions.reduce((sum: number, p: PaperPosition) => sum + p.shares * p.avgCost, 0),
     [ledger.positions],
   );
-  const available = disconnected ? 0 : ledger.balance;
+  const available = disconnected ? 0 : tac.usd;
   const openCount = disconnected ? 0 : ledger.positions.length;
   const volume = disconnected
     ? 0
