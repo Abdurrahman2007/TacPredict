@@ -7,7 +7,6 @@
  */
 import { marketByKey, markHot, vdb } from "./db.server";
 import { keeperTick } from "./keeper.server";
-import { vsetServerConfigured } from "./onchain.server";
 import { isVsetPair, marketKey, parseMarketKey, quoteBlocker, type VsetAsset } from "./schedule.mjs";
 
 export type OnchainWindow = {
@@ -23,7 +22,8 @@ export type OnchainWindow = {
   marketId: number | null;
 };
 
-export const onchainEnabled = () => process.env["VSET_TRADING_ENABLED"] === "1" && vsetServerConfigured();
+/** Old virtual set is retired. Live trades use the Tac set in src/lib/tac-set. */
+export const onchainEnabled = () => false;
 
 let nudgeInFlight: Promise<void> | null = null;
 
