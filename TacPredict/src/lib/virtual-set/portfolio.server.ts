@@ -4,7 +4,8 @@
  * the page already shows from its paper ledger (balance, positions, trades, realized profit) comes from here instead.
  */
 import { getAddress, type Address } from "viem";
-import { virtualConditionalPositionsAbi, virtualUsdcAbi } from "./abi";
+import { virtualConditionalPositionsAbi } from "./abi";
+import { TAC, tacUsdcAbi } from "@/lib/tac-set/contracts";
 import { vdb, type FillRow, type MarketRow } from "./db.server";
 import { VSET_CONTRACTS, publicClient, tokenIdOf } from "./onchain.server";
 
@@ -59,7 +60,7 @@ export async function readOnchainPortfolio(wallet: string): Promise<OnchainPortf
   const db = await vdb();
 
   const [balanceRaw, fillsResult] = await Promise.all([
-    pub.readContract({ address: VSET_CONTRACTS.usdc, abi: virtualUsdcAbi, functionName: "balanceOf", args: [account] }),
+    pub.readContract({ address: TAC.usdc, abi: tacUsdcAbi, functionName: "balanceOf", args: [account] }),
     db
       .from("vset_fills")
       .select("*")

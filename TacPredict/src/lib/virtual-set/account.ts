@@ -1,6 +1,5 @@
 import type { Address, PublicClient } from "viem";
-import { virtualUsdcAbi } from "./abi";
-import { VIRTUAL_SET_ADDRESSES } from "./deployment.mjs";
+import { TAC, tacRewardsAbi, tacUsdcAbi } from "@/lib/tac-set/contracts";
 
 /** One wallet's state on the virtual USDC contract. Amounts are raw 6-decimal units. */
 export type VirtualAccountState = {
@@ -21,15 +20,13 @@ export async function readVirtualAccount(
   client: Pick<PublicClient, "readContract">,
   wallet: Address,
 ): Promise<VirtualAccountState | null> {
-  const address = VIRTUAL_SET_ADDRESSES.usdc as Address;
   try {
-    const [balance, boxClaimed, lastCheckInDay, streak] = await Promise.all([
-      client.readContract({ address, abi: virtualUsdcAbi, functionName: "balanceOf", args: [wallet] }),
-      client.readContract({ address, abi: virtualUsdcAbi, functionName: "boxClaimed", args: [wallet] }),
-      client.readContract({ address, abi: virtualUsdcAbi, functionName: "lastCheckInDay", args: [wallet] }),
-      client.readContract({ address, abi: virtualUsdcAbi, functionName: "streak", args: [wallet] }),
+    const [balance, boxClaimed, streak] = await Promise.all([
+      client.readContract({ address: TAC.usdc, abi: tacUsdcAbi, functionName: "balanceOf", args: [wallet] }),
+      client.readContract({ address: TAC.rewards, abi: tacRewardsAbi, functionName: "mysteryClaimed", args: [wallet] }),
+      client.readContract({ address: TAC.rewards, abi: tacRewardsAbi, functionName: "streak", args: [wallet] }),
     ]);
-    return { balance, boxClaimed, lastCheckInDay, streak };
+    return { balance, boxClaimed, lastCheckInDay: 0n, streak };
   } catch {
     return null;
   }

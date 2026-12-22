@@ -60,7 +60,8 @@ function RewardsClient() {
   const { ready, status, remaining, canClaim, claim, nextDay } = useDailyCheckin();
   const [opening, setOpening] = useState(false);
   const [burst, setBurst] = useState<number | null>(null);
-  const [chestError, setChestError] = useState("");
+  const [popup, setPopup] = useState("");
+  const [popupHref, setPopupHref] = useState("");
   const isConnected = Boolean(wallet.address);
   const virtualUsdc = isConnected ? tacBal.usd : 0;
   const priority = isPriorityWallet(
@@ -92,15 +93,21 @@ function RewardsClient() {
     setOpening(true);
     setChestError("");
     const address = wallet.address;
+    setPopup("Confirm the mystery box in your wallet");
+    setPopupHref("");
     void (async () => {
       const res = await claimMysteryOnchain({
         provider: wallet.provider!,
         address,
         chainId: wallet.chainId,
         switchToBase: wallet.switchToBase,
+        onStatus: setPopup,
       });
-      if (res.ok) setBurst(100);
-      else setChestError(res.message);
+      if (res.ok) {
+        setBurst(100);
+        setPopup("Mystery box opened · $100");
+        setPopupHref(`https://basescan.org/tx/${res.hash}`);
+      } else setPopup(res.message);
       setOpening(false);
     })();
   }
@@ -121,6 +128,21 @@ function RewardsClient() {
 
   return (
     <div className="tp-rewards rw" data-testid="rewards-page">
+      {popup ? (
+        <div className="fixed inset-0 z-[70] grid place-items-center bg-black/75 p-4" role="dialog" aria-modal="true">
+          <div className="w-full max-w-sm rounded-3xl bg-black p-6 text-white">
+            <p className="text-lg font-semibold">{popup}</p>
+            {popupHref ? (
+              <a className="mt-3 block text-sm text-white/70 underline" href={popupHref} target="_blank" rel="noreferrer">
+                View transaction
+              </a>
+            ) : null}
+            <button type="button" className="mt-5 h-11 w-full rounded-full bg-white font-semibold text-black" onClick={() => { setPopup(""); setPopupHref(""); }}>
+              OK
+            </button>
+          </div>
+        </div>
+      ) : null}
       <header className="rw-hero">
         <i className="rw-hero-orb" aria-hidden />
         <div className="rw-hero-top">
@@ -272,7 +294,14 @@ function RewardsClient() {
                 type="button"
                 className="rw-btn rw-btn-glow"
                 disabled={claim.isPending}
-                onClick={() => claim.mutate()}
+                onClick={() => {
+                  setPopup("Confirm the check-in in your wallet");
+                  setPopupHref("");
+                  claim.mutate(undefined, {
+                    onSuccess: () => setPopup("Check-in confirmed"),
+                    onError: (error) => setPopup(error instanceof Error ? error.message : "Check-in failed"),
+                  });
+                }}
               >
                 {claim.isPending
                   ? "Confirming…"
