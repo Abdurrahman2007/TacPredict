@@ -3,6 +3,7 @@ import { useEffect, useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { useProtocolUser } from "@/lib/protocol/use-auth-user";
 import { secondsUntil } from "@/lib/reward-clock";
+import { requestWalletProvider } from "@/lib/onchain/pick-provider";
 import { checkInOnchain } from "@/lib/tac-set/actions";
 import { sendCheckIn } from "@/lib/virtual-set/wallet-trade";
 import { useOnchainCheckinStatus, useOptionalWallet, useRefreshOnchain } from "@/lib/virtual-set/use-onchain";
@@ -150,9 +151,11 @@ export function useDailyCheckin() {
 
   const claim = useMutation({
     mutationFn: async () => {
-      if (wallet?.address && wallet.provider) {
+      if (wallet?.address) {
+        const signer = await requestWalletProvider(wallet.provider, wallet.wallets);
+        if (!signer) throw Error("Open your wallet to sign");
         const sent = await checkInOnchain({
-          provider: wallet.provider,
+          provider: signer,
           address: wallet.address,
           chainId: wallet.chainId,
           switchToBase: wallet.switchToBase,

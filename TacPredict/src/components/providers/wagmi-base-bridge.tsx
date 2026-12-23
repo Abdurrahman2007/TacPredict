@@ -87,8 +87,8 @@ export function WagmiBaseBridge() {
     }
     if (status === "disconnected") {
       const stored = readLastConnectedWallet();
-      if (stored && !baseAddress) {
-        const injected = (window as unknown as { ethereum?: WalletProvider }).ethereum ?? null;
+      const injected = (window as unknown as { ethereum?: WalletProvider }).ethereum ?? null;
+      if (stored && injected?.request) {
         adopt({ address: stored, chainId: 8453, provider: injected });
       } else {
         settleWagmi();

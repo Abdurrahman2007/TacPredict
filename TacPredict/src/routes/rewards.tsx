@@ -4,6 +4,7 @@ import { Check, Gift, Sparkles, Star, Zap } from "lucide-react";
 import { CHECKIN_DAYS, formatCountdown, useDailyCheckin } from "@/lib/daily-checkin";
 import { useLoginDialog } from "@/components/login-dialog";
 import { useBaseWallet } from "@/lib/onchain/use-base-wallet";
+import { requestWalletProvider } from "@/lib/onchain/pick-provider";
 import { Link } from "@tanstack/react-router";
 import {
   isPriorityWallet,
@@ -81,11 +82,8 @@ function RewardsClient() {
   const showCheckin = !opening && burst == null;
 
   function openChest() {
-    // During a restore the wallet is about to reappear: do nothing rather
-    // than open the connect modal for an already-connected wallet. login()
-    // itself is also gated, so this is a second, belt-and-braces guard.
     if (wallet.restoring) return;
-    if (!wallet.address || !wallet.provider) {
+    if (!wallet.address) {
       login("/rewards");
       return;
     }
@@ -96,8 +94,18 @@ function RewardsClient() {
     setPopup("Confirm the mystery box in your wallet");
     setPopupHref("");
     void (async () => {
+      const signer = await requestWalletProvider(wallet.provider, wallet.wallets);
+      if (!signer) {
+        setPopup("Open your wallet to sign");
+        setOpening(false);
+        login("/rewards");
+        return;
+      }
+      if (signer !== wallet.provider) {
+        wallet.adopt({ address, chainId: wallet.chainId, provider: signer });
+      }
       const res = await claimMysteryOnchain({
-        provider: wallet.provider!,
+        provider: signer,
         address,
         chainId: wallet.chainId,
         switchToBase: wallet.switchToBase,
@@ -105,7 +113,7 @@ function RewardsClient() {
       });
       if (res.ok) {
         setBurst(100);
-        setPopup("Mystery box opened · $100");
+        setPopup("Mystery box opened");
         setPopupHref(`https://basescan.org/tx/${res.hash}`);
       } else setPopup(res.message);
       setOpening(false);

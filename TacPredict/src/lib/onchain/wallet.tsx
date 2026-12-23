@@ -1,11 +1,7 @@
 import { BaseWalletContext as Context } from "./wallet-context";
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { BASE_NETWORK, isAddress } from "./base";
-import {
-  clearLastConnectedWallet,
-  readLastConnectedWallet,
-  writeLastConnectedWallet,
-} from "./siwe-attempt.mjs";
+import { pickWalletProvider } from "./pick-provider";
 
 export type WalletProvider = {
   request: (input: { method: string; params?: unknown[] }) => Promise<unknown>;
@@ -107,6 +103,14 @@ export function BaseWalletProvider({ children }: { children: ReactNode }) {
       );
     return () => window.removeEventListener("eip6963:announceProvider", announce);
   }, []);
+
+  // A reload remembers the address before the signer is back. Attach the browser wallet as soon as it exists
+  // so Buy, Sell and the mystery box can open a signature instead of saying the wallet is not ready.
+  useEffect(() => {
+    if (provider || !address) return;
+    const next = pickWalletProvider(null, wallets);
+    if (next) setProvider(next);
+  }, [provider, address, wallets]);
 
   const sync = useCallback(async (wallet: WalletProvider) => {
     const version = ++revision.current;

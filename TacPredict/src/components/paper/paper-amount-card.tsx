@@ -4,6 +4,7 @@ import { useLoginDialog } from "@/components/login-dialog";
 import { usePaperLedger } from "@/lib/paper/ledger";
 import { executeTacBuy, executeTacSell } from "@/lib/tac-set/actions";
 import { useTacBalance } from "@/lib/tac-set/use-tac-balance";
+import { requestWalletProvider } from "@/lib/onchain/pick-provider";
 import { useOnchainWindow, useOptionalWallet } from "@/lib/virtual-set/use-onchain";
 
 /** Short button text for a window that cannot take a trade yet (reason comes from the server). */
@@ -100,21 +101,32 @@ export function PaperAmountCard({
     );
   }
 
-  async function submitChainBuy(side: "Up" | "Down") {
+  async function signerOrNotice() {
     if (!wallet?.address) {
       openLogin();
-      return;
+      return null;
     }
-    if (!wallet.provider) {
-      setNotice("Wallet is not ready — reconnect it and try again");
-      return;
+    const signer = await requestWalletProvider(wallet.provider, wallet.wallets);
+    if (!signer) {
+      openLogin();
+      setNotice("Open your wallet to sign");
+      return null;
     }
+    if (signer !== wallet.provider) {
+      wallet.adopt({ address: wallet.address, chainId: wallet.chainId, provider: signer });
+    }
+    return signer;
+  }
+
+  async function submitChainBuy(side: "Up" | "Down") {
+    const signer = await signerOrNotice();
+    if (!signer || !wallet?.address) return;
     setBusy(true);
     setNotice("");
     setPopupHref("");
     setPopup("Confirm the transaction in your wallet");
     const res = await executeTacBuy({
-      provider: wallet.provider,
+      provider: signer,
       address: wallet.address,
       chainId: wallet.chainId,
       switchToBase: wallet.switchToBase,
@@ -138,20 +150,14 @@ export function PaperAmountCard({
   }
 
   async function submitChainSell(side: "Up" | "Down") {
-    if (!wallet?.address) {
-      openLogin();
-      return;
-    }
-    if (!wallet.provider) {
-      setNotice("Wallet is not ready — reconnect it and try again");
-      return;
-    }
+    const signer = await signerOrNotice();
+    if (!signer || !wallet?.address) return;
     setBusy(true);
     setNotice("");
     setPopupHref("");
     setPopup("Confirm the transaction in your wallet");
     const res = await executeTacSell({
-      provider: wallet.provider,
+      provider: signer,
       address: wallet.address,
       chainId: wallet.chainId,
       switchToBase: wallet.switchToBase,
@@ -292,7 +298,7 @@ export function PaperAmountCard({
             <div className="pd-balance">
               <span>${spendable.toFixed(2)}</span>
               <small>
-                {chainMode ? "Virtual USDC · on-chain · non-redeemable" : "Virtual USDC · paper · non-redeemable"}
+                {wallet?.address ? "Virtual USDC · on Base" : "Virtual USDC · connect a wallet"}
               </small>
             </div>
             <label htmlFor={id} className="pd-amount-input">

@@ -225,10 +225,10 @@ export function AccountMenu() {
                 ) : null}
               </nav>
 
-              {wallet.address && auth.user ? (
+              {wallet.address ? (
                 <Link to="/rewards" className="wm-primary" onClick={() => setOpen(false)}>
                   <Wallet size={18} />
-                  Get Virtual USDC
+                  Rewards
                 </Link>
               ) : (
                 <button
@@ -236,11 +236,11 @@ export function AccountMenu() {
                   className="wm-primary"
                   disabled={access.busy || access.restoring}
                   onClick={() => {
-                    if (access.state === "connect") setOpen(false);
+                    setOpen(false);
                     void access.run();
                   }}
                 >
-                  {access.label || "Verify wallet"}
+                  {access.restoring ? "Connecting…" : "Connect wallet"}
                 </button>
               )}
               {error && (
