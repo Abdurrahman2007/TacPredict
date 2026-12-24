@@ -131,8 +131,8 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
       },
       // Raster icons only. Phones and some browsers ignore an SVG favicon and keep showing the
       // icon they cached earlier, which is how an old logo stayed in the tab.
-      { rel: "icon", href: BRAND_FAVICON_ICO_URL, type: "image/x-icon", sizes: "48x48" },
-      { rel: "icon", href: BRAND_FAVICON_PNG_URL, type: "image/png", sizes: "512x512" },
+      { rel: "icon", href: BRAND_FAVICON_PNG_URL, type: "image/png", sizes: "192x192" },
+      { rel: "icon", href: BRAND_FAVICON_ICO_URL, type: "image/x-icon", sizes: "64x64" },
       { rel: "apple-touch-icon", href: BRAND_TOUCH_ICON_URL, sizes: "180x180" },
     ],
   }),

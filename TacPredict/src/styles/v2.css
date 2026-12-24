@@ -440,7 +440,8 @@ html body .hd-v2::after {
 }
 .hd-logo .brand-object-mark img {
   object-fit: contain;
-  mix-blend-mode: screen;
+  image-rendering: auto;
+  transform: translateZ(0);
 }
 .perp-soon {
   max-width: 520px;

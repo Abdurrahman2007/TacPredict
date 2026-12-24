@@ -2,6 +2,11 @@ import { BaseWalletContext as Context } from "./wallet-context";
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { BASE_NETWORK, isAddress } from "./base";
 import { pickWalletProvider } from "./pick-provider";
+import {
+  clearLastConnectedWallet,
+  readLastConnectedWallet,
+  writeLastConnectedWallet,
+} from "./siwe-attempt.mjs";
 
 export type WalletProvider = {
   request: (input: { method: string; params?: unknown[] }) => Promise<unknown>;
