@@ -76,7 +76,7 @@ export function assetSettlementPolicy(
       asset: cl,
       minutes,
       tier: "paper_only",
-      label: `${cl} · Virtual USDC paper · ${minutes}m`,
+      label: `${cl} · Virtual USDC · ${minutes}m on Base`,
       paperTradingAllowed: true,
       onchainSettlementAllowed: false,
       reasons: [

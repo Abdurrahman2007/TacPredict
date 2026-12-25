@@ -1,29 +1,12 @@
 /**
- * Live Up/Down share ¢ for paper display (home cards + detail page).
- *
- * Paper display only — NOT the onchain VirtualPriceAMM execution quote
- * (that contract pricing in feed-v1-quote.ts is untouched).
- *
- * The price depends only on two things, so it moves even with no other
- * traders in the app:
- *  1. Spot vs beat (price to beat): spot above beat → Up rises, Down falls.
- *  2. Time left: as expiry approaches, the same price gap becomes more
- *     decisive, so the winning side climbs toward 99¢ and the losing side
- *     falls toward 1¢. With 5 seconds left and spot $50 below beat,
- *     Down is 99¢ / Up is 1¢.
- *
- * This is a binary-option approximation: log-return divided by the
- * expected move over the remaining time (volatility ≈ 0.009% per √second,
- * about a 0.16% move over 5 minutes), passed through a logistic curve.
- * Up + Down always sum to 100¢, floored at 1¢ and capped at 99¢.
- * No real funds are involved: this is Virtual USDC / paper pricing.
+ * Live Up/Down share price.
+ * Early in a 10-minute window a small move stays near 50¢.
+ * The winning side only runs toward 99¢ in the last 20 seconds, then 100¢ at the close.
  */
-const VOL_PER_SQRT_SEC = 0.00009;
-
 export function spotShareOdds(
   current: number | null | undefined,
   beat: number | null | undefined,
-  minutes = 5,
+  minutes = 10,
   remainingSec?: number,
 ): { up: number; down: number } | null {
   if (
@@ -35,15 +18,24 @@ export function spotShareOdds(
     !Number.isFinite(beat)
   )
     return null;
-  const t =
-    typeof remainingSec === "number" && remainingSec > 0
-      ? remainingSec
-      : Math.max(1, minutes * 60);
-  const stdDev = VOL_PER_SQRT_SEC * Math.sqrt(t);
-  if (!(stdDev > 0)) return null;
-  const d = Math.log(current / beat) / stdDev;
-  // Logistic curve ≈ normal CDF; d = 0 → 50¢, d = 1 → ~85¢, d ≥ 3 → 99¢.
-  const probUp = 1 / (1 + Math.exp(-1.7 * d));
-  const up = Math.max(1, Math.min(99, Math.round(probUp * 100)));
-  return { up, down: 100 - up };
+  const total = Math.max(60, minutes * 60);
+  const left = typeof remainingSec === "number" ? Math.max(0, remainingSec) : total;
+  const elapsed = Math.min(1, Math.max(0, (total - left) / total));
+  const move = Math.log(current / beat);
+  const lean = Math.tanh(move / 0.0045);
+  let up = 50 + lean * (6 + 16 * elapsed);
+  if (left > 20) {
+    up += Math.sin((total - left) / 2.4) * 0.8;
+  } else if (left > 0) {
+    const rush = (20 - left) / 20;
+    const target = lean >= 0 ? 99 : 1;
+    up = up + (target - up) * rush;
+  } else {
+    up = current >= beat ? 100 : 0;
+  }
+  const cap = left <= 0 ? 100 : 99;
+  const floor = left <= 0 ? 0 : 1;
+  up = Math.max(floor, Math.min(cap, up));
+  const down = left <= 0 ? (up >= 100 ? 0 : 100) : 100 - up;
+  return { up, down };
 }

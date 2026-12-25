@@ -91,6 +91,59 @@ export async function sponsoredWriteContract(input: {
   }) as Promise<Hex>;
 }
 
+/** One wallet confirmation for several contract calls. Throws if the wallet cannot batch. */
+export async function sponsoredWriteCalls(input: {
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  wallet: any;
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  public: any;
+  account: Address | { address: Address };
+  chain: { id: number };
+  requests: WriteArgs[];
+  onStatus?: (text: string) => void;
+}): Promise<Hex> {
+  if (input.requests.length === 1) {
+    return sponsoredWriteContract({ ...input, request: input.requests[0]! });
+  }
+  if (typeof input.wallet?.request !== "function") {
+    throw new Error("BATCH_UNSUPPORTED");
+  }
+  const calls = input.requests.map((request) => ({
+    to: request.address,
+    data: encodeFunctionData({
+      abi: request.abi,
+      functionName: request.functionName,
+      args: request.args,
+    }),
+    value: `0x${(request.value ?? 0n).toString(16)}`,
+  }));
+  const paymaster = paymasterServiceUrl();
+  const from = typeof input.account === "string" ? input.account : (input.account.address as Address);
+  input.onStatus?.("Confirm once in your wallet");
+  const capabilities: Record<string, unknown> = {
+    dataSuffix: BASE_BUILDER_DATA_SUFFIX_CAPABILITY,
+  };
+  if (paymaster) capabilities["paymasterService"] = { url: paymaster };
+  const id = (await input.wallet.request({
+    method: "wallet_sendCalls",
+    params: [
+      {
+        version: "2.0.0",
+        from,
+        chainId: `0x${input.chain.id.toString(16)}`,
+        atomicRequired: true,
+        calls,
+        capabilities,
+      },
+    ],
+  })) as string | { id?: string };
+  const callsId = typeof id === "string" ? id : id?.id;
+  if (!callsId) throw new Error("BATCH_UNSUPPORTED");
+  const hash = await waitForSponsoredHash(input.wallet, input.public, callsId);
+  if (!hash) throw new Error("The transaction failed");
+  return hash;
+}
+
 async function waitForSponsoredHash(
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   wallet: any,

@@ -11,7 +11,7 @@ import {
 } from "viem";
 import { base } from "viem/chains";
 import type { WalletProvider } from "@/lib/onchain/wallet";
-import { sponsoredWriteContract } from "@/lib/web3/sponsored-send";
+import { sponsoredWriteCalls, sponsoredWriteContract } from "@/lib/web3/sponsored-send";
 import {
   TAC,
   TAC_ADMIN,
@@ -32,11 +32,12 @@ type WalletBits = {
   chainId: number | null;
   switchToBase: () => Promise<unknown>;
   onStatus?: (text: string) => void;
+  onSteps?: (steps: { label: string; state: "wait" | "active" | "done" }[]) => void;
 };
 
 function explain(error: unknown): string {
   const text = error instanceof Error ? error.message : String(error);
-  if (/4001|rejected|denied/i.test(text)) return "You cancelled the wallet prompt";
+  if (/4001|rejected|denied/i.test(text)) return "Cancelled. Tap Buy to try again.";
   if (/NotMovable/i.test(text)) return "vUSDC cannot move yet — the contracts are still being wired";
   if (/MarketClosed|InvalidAmount/i.test(text)) return "This market is not open yet";
   if (/Insufficient/i.test(text)) return "Not enough vUSDC or shares";
@@ -110,13 +111,6 @@ export async function executeTacBuy(
       if (account.toLowerCase() !== TAC_ADMIN.toLowerCase()) {
         return { ok: false, message: "This market is not open yet" };
       }
-      input.onStatus?.("Opening this market…");
-      await write(input, wallet, pub, account, {
-        address: TAC.predictions,
-        abi: tacPredictionsAbi as unknown as Abi,
-        functionName: "setMarket",
-        args: [marketId, true],
-      });
     }
     const allowance = await pub.readContract({
       address: TAC.usdc,
@@ -124,23 +118,70 @@ export async function executeTacBuy(
       functionName: "allowance",
       args: [account, TAC.predictions],
     });
+    const calls: { address: Address; abi: Abi; functionName: string; args: readonly unknown[]; label: string }[] = [];
+    if (!open) {
+      calls.push({
+        address: TAC.predictions,
+        abi: tacPredictionsAbi as unknown as Abi,
+        functionName: "setMarket",
+        args: [marketId, true],
+        label: "Open market",
+      });
+    }
     if (allowance < atomic) {
-      input.onStatus?.("Approve vUSDC once…");
-      await write(input, wallet, pub, account, {
+      calls.push({
         address: TAC.usdc,
         abi: tacUsdcAbi as unknown as Abi,
         functionName: "approve",
         args: [TAC.predictions, MAX],
+        label: "Approve vUSDC",
       });
     }
-    input.onStatus?.("Buying…");
-    const hash = await write(input, wallet, pub, account, {
+    calls.push({
       address: TAC.predictions,
       abi: tacPredictionsAbi as unknown as Abi,
       functionName: "buy",
       args: [marketId, side, atomic],
+      label: `Buy ${input.side}`,
     });
-    return { ok: true, hash, usdc };
+    const paint = (active: number, doneThrough: number) => {
+      input.onSteps?.(
+        calls.map((call, index) => ({
+          label: call.label,
+          state: index < doneThrough ? "done" : index === active ? "active" : "wait",
+        })),
+      );
+    };
+    paint(0, 0);
+    input.onStatus?.(calls.length === 1 ? "Confirm in your wallet" : "One confirmation for every step");
+    try {
+      const hash = await sponsoredWriteCalls({
+        wallet,
+        public: pub,
+        account,
+        chain: base,
+        onStatus: input.onStatus,
+        requests: calls.map(({ address, abi, functionName, args }) => ({ address, abi, functionName, args })),
+      });
+      paint(-1, calls.length);
+      return { ok: true, hash, usdc };
+    } catch (error) {
+      const text = error instanceof Error ? error.message : String(error);
+      if (!/BATCH_UNSUPPORTED|does not support|wallet_sendCalls/i.test(text)) throw error;
+      let hash: Hex = "0x";
+      for (let index = 0; index < calls.length; index += 1) {
+        paint(index, index);
+        const call = calls[index]!;
+        hash = await write(input, wallet, pub, account, {
+          address: call.address,
+          abi: call.abi,
+          functionName: call.functionName,
+          args: call.args,
+        });
+      }
+      paint(-1, calls.length);
+      return { ok: true, hash, usdc };
+    }
   } catch (error) {
     return { ok: false, message: explain(error) };
   }

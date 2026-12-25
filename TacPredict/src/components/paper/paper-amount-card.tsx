@@ -61,6 +61,7 @@ export function PaperAmountCard({
   const [mode, setMode] = useState<"buy" | "sell">("buy");
   const [amount, setAmount] = useState("");
   const [notice, setNotice] = useState("");
+  const [steps, setSteps] = useState<{ label: string; state: "wait" | "active" | "done" }[]>([]);
   const [popup, setPopup] = useState("");
   const [popupHref, setPopupHref] = useState("");
   const tradeLock = useRef(false);
@@ -124,7 +125,8 @@ export function PaperAmountCard({
     setBusy(true);
     setNotice("");
     setPopupHref("");
-    setPopup("Confirm the transaction in your wallet");
+    setSteps([]);
+    setPopup("Confirm in your wallet");
     const res = await executeTacBuy({
       provider: signer,
       address: wallet.address,
@@ -133,17 +135,20 @@ export function PaperAmountCard({
       key: market.id,
       side,
       amount: usdc.toFixed(2),
+      onSteps: setSteps,
       onStatus: (text) => {
         setNotice(text);
         setPopup(text);
       },
     });
     if (res.ok) {
+      setSteps((current) => current.map((step) => ({ ...step, state: "done" })));
       setPopup(`Bought $${res.usdc.toFixed(2)} ${side}`);
-      setPopupHref(`https://basescan.org/tx/${res.hash}`);
+      setPopupHref(res.hash && res.hash.length > 10 ? `https://basescan.org/tx/${res.hash}` : "");
       setAmount("");
       setMode("sell");
     } else {
+      setSteps((current) => current.map((step) => ({ ...step, state: step.state === "done" ? "done" : "wait" })));
       setPopup(res.message);
     }
     setBusy(false);
@@ -239,16 +244,41 @@ export function PaperAmountCard({
     <section className="pd-order" aria-label="Virtual USDC trade">
       {popup ? (
         <div className="fixed inset-0 z-[70] grid place-items-center bg-black/75 p-4" role="dialog" aria-modal="true">
-          <div className="w-full max-w-sm rounded-3xl bg-black p-6 text-white">
-            <p className="text-lg font-semibold">{popup}</p>
+          <div className="w-full max-w-sm rounded-3xl bg-[#111] p-6 text-white shadow-2xl">
+            {steps.length > 0 ? (
+              <ol className="space-y-3">
+                {steps.map((step) => (
+                  <li key={step.label} className="flex items-center gap-3 text-[15px]">
+                    <span
+                      className={`grid size-6 place-items-center rounded-full text-xs ${
+                        step.state === "done"
+                          ? "bg-emerald-400 text-black"
+                          : step.state === "active"
+                            ? "border-2 border-white/80 border-t-transparent animate-spin"
+                            : "border border-white/25"
+                      }`}
+                      aria-hidden
+                    >
+                      {step.state === "done" ? "✓" : ""}
+                    </span>
+                    <span className={step.state === "wait" ? "text-white/45" : "text-white"}>{step.label}</span>
+                  </li>
+                ))}
+              </ol>
+            ) : (
+              <span className="mx-auto mb-3 block size-7 animate-spin rounded-full border-2 border-white/80 border-t-transparent" />
+            )}
+            <p className="mt-4 text-lg font-semibold">{popup}</p>
             {popupHref ? (
               <a className="mt-3 block text-sm text-white/70 underline" href={popupHref} target="_blank" rel="noreferrer">
                 View transaction
               </a>
             ) : null}
-            <button type="button" className="mt-5 h-11 w-full rounded-full bg-white font-semibold text-black" onClick={() => { setPopup(""); setPopupHref(""); }}>
-              OK
-            </button>
+            {steps.some((step) => step.state === "active") ? null : (
+              <button type="button" className="mt-5 h-11 w-full rounded-full bg-white font-semibold text-black" onClick={() => { setPopup(""); setPopupHref(""); setSteps([]); }}>
+                OK
+              </button>
+            )}
           </div>
         </div>
       ) : null}

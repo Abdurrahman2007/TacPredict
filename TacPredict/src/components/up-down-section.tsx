@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import "@/styles/market-cards.css";
 import { Link } from "@tanstack/react-router";
 import type { Market } from "@/domain/markets/types";
@@ -80,6 +80,28 @@ function dayTitle(name: string, startMs: number) {
   return `${name} Up on ${stamp}?`;
 }
 
+function useEase(target: number | null) {
+  const [shown, setShown] = useState(target);
+  const shownRef = useRef(target);
+  useEffect(() => {
+    if (target == null) return;
+    const from = shownRef.current ?? target;
+    const start = performance.now();
+    let frame = 0;
+    const step = (now: number) => {
+      const t = Math.min(1, (now - start) / 650);
+      const eased = 1 - (1 - t) ** 3;
+      const next = from + (target - from) * eased;
+      shownRef.current = next;
+      setShown(next);
+      if (t < 1) frame = requestAnimationFrame(step);
+    };
+    frame = requestAnimationFrame(step);
+    return () => cancelAnimationFrame(frame);
+  }, [target]);
+  return shown;
+}
+
 function AssetCard({
   asset,
   minutes,
@@ -108,12 +130,13 @@ function AssetCard({
   );
   const remainingSec = Math.max(0, (w.end - nowMs) / 1000);
   const odds = useSticky(spotShareOdds(spot, beat, minutes, remainingSec), windowKey);
+  const easedUp = useEase(odds?.up ?? null);
   const ledger = usePaperLedger();
   const marketId = `reference-${asset}-${w.start}-${minutes}`;
   const vol = paperVolumeFor(marketId, ledger.trades);
   const search = { d: minutes };
-  const upCents = odds ? Math.round(odds.up) : null;
-  const downCents = odds ? Math.round(odds.down) : null;
+  const upCents = easedUp != null ? Math.round(easedUp) : null;
+  const downCents = easedUp != null ? Math.round(Math.max(0, 100 - easedUp)) : null;
   const settlement = assetSettlementPolicy(asset, minutes);
   const title = yesNo ? dayTitle(info.name, w.start) : `${copy.title} - ${durationLabel(minutes)}`;
 
@@ -229,7 +252,7 @@ function AssetCard({
       </div>
       <div className="tp-crypto-footer">
         <span className="tp-live-mark">
-          <span className="ud-dot" aria-hidden="true" /> Live
+          <span className="ud-dot" aria-hidden="true" /> {remainingSec <= 0 ? "Closed" : "Live"}
         </span>
         <span>Volume {formatLiq(vol)}</span>
       </div>
