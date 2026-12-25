@@ -61,6 +61,7 @@ function RewardsClient() {
   const { ready, status, remaining, canClaim, claim, nextDay } = useDailyCheckin();
   const [opening, setOpening] = useState(false);
   const [burst, setBurst] = useState<number | null>(null);
+  const [chestError, setChestError] = useState("");
   const [popup, setPopup] = useState("");
   const [popupHref, setPopupHref] = useState("");
   const isConnected = Boolean(wallet.address);
@@ -240,14 +241,16 @@ function RewardsClient() {
 
       {showCheckin ? (
         <>
+          {chest.opened || burst != null ? (
           <section className="rw-won" aria-label="Welcome grant">
             <UsdcCoin size={34} />
             <div>
-              <strong>+${chest.amount ?? 0}</strong>
+              <strong>+${chest.amount ?? burst ?? 50}</strong>
               <span>Welcome box opened · Virtual USDC</span>
             </div>
             <Sparkles size={18} aria-hidden />
           </section>
+          ) : null}
 
           <section className="rw-card rw-checkin" aria-labelledby="checkin-title">
             <div className="rw-checkin-head">
