@@ -638,7 +638,25 @@
   padding-right: 40px;
 }
 .ud-trade-screen .pd-close {
-  top: 42px;
+  top: 18px;
+}
+@media (max-width: 1023px) {
+  .ud-trade-screen.pd-trade-screen {
+    inset: auto 0 0 0 !important;
+    width: 100% !important;
+    height: auto !important;
+    max-height: min(72dvh, 560px) !important;
+    border-radius: 28px 28px 0 0 !important;
+    box-shadow: 0 -24px 60px #000c;
+    animation: pd-screen-in 0.32s cubic-bezier(0.2, 0.8, 0.2, 1) !important;
+  }
+  .ud-trade-screen .ud-island-inline {
+    display: none;
+  }
+  .ud-trade-screen .pd-trade-top {
+    padding-bottom: 0;
+    background: transparent;
+  }
 }
 .ud-home-durations {
   scrollbar-width: none;

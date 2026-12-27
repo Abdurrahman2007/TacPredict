@@ -61,8 +61,17 @@ html body .tp-paper-pnl-v2 dd small {
   font-size: 11px;
   opacity: 0.8;
 }
-html body .pd-presets {
-  gap: 8px;
+html body .tp-paper-pnl-v2.tp-pnl-only {
+  display: block;
+}
+html body .tp-paper-pnl-v2.tp-pnl-only > div {
+  border: 0;
+  padding: 16px 18px;
+  font-size: 16px;
+}
+html body .tp-paper-pnl-v2.tp-pnl-only dd {
+  font-size: 22px;
+  font-weight: 750;
 }
 
 /* ---------- Positions card ---------- */

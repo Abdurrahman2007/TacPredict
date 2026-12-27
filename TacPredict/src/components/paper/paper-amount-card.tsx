@@ -349,14 +349,17 @@ export function PaperAmountCard({
               />
             </label>
             <div className="pd-presets">
-              {[5, 50, 100].map((n) => (
+              {[1, 5, 10, 20].map((n) => (
                 <button
                   type="button"
                   key={n}
                   disabled={!tradingAllowed || expired || chainBlocked || busy}
-                  onClick={() => setAmount(String(n))}
+                  onClick={() => {
+                    const next = Math.round(((Number(amount) || 0) + n) * 100) / 100;
+                    setAmount(String(next));
+                  }}
                 >
-                  ${n}
+                  +${n}
                 </button>
               ))}
               <button
@@ -368,27 +371,9 @@ export function PaperAmountCard({
               </button>
             </div>
           </div>
-          <dl
-            className="tp-paper-pnl tp-paper-pnl-v2"
-            aria-label="Order preview"
-            aria-live="polite"
-          >
+          <dl className="tp-paper-pnl tp-paper-pnl-v2 tp-pnl-only" aria-label="Profit if this side wins" aria-live="polite">
             <div>
-              <dt>Avg price</dt>
-              <dd>{priceCents != null ? `${Math.round(priceCents)}¢` : "—"}</dd>
-            </div>
-            <div>
-              <dt>Shares</dt>
-              <dd>{shares > 0 ? shares.toFixed(2) : "—"}</dd>
-            </div>
-            <div>
-              <dt>To win</dt>
-              <dd className={shares > 0 ? "tp-pnl-pos" : undefined}>
-                {shares > 0 ? `$${toWin.toFixed(2)}` : "—"}
-              </dd>
-            </div>
-            <div>
-              <dt>Profit if win</dt>
+              <dt>PnL if win</dt>
               <dd className={shares > 0 ? "tp-pnl-pos" : undefined}>
                 {shares > 0 ? (
                   <>
