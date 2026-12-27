@@ -23,7 +23,7 @@ import { copyFor } from "@/lib/pool/series-copy.mjs";
 import { usePriceWindow } from "@/lib/updown/use-price-window";
 import { useLivePrice } from "@/lib/updown/live-prices";
 import { spotTickersQueryOptions } from "@/lib/updown/spot.functions";
-import { spotShareOdds } from "@/lib/paper/spot-odds";
+import { activityVolume, spotShareOdds } from "@/lib/paper/spot-odds";
 import { formatLiq } from "@/lib/paper/virtual-liquidity";
 import { paperVolumeFor, usePaperLedger } from "@/lib/paper/ledger";
 import { assetSettlementPolicy } from "@/lib/virtual/oracle-policy";
@@ -89,7 +89,7 @@ function useEase(target: number | null) {
     const start = performance.now();
     let frame = 0;
     const step = (now: number) => {
-      const t = Math.min(1, (now - start) / 650);
+      const t = Math.min(1, (now - start) / 280);
       const eased = 1 - (1 - t) ** 3;
       const next = from + (target - from) * eased;
       shownRef.current = next;
@@ -133,7 +133,7 @@ function AssetCard({
   const easedUp = useEase(odds?.up ?? null);
   const ledger = usePaperLedger();
   const marketId = `reference-${asset}-${w.start}-${minutes}`;
-  const vol = paperVolumeFor(marketId, ledger.trades);
+  const vol = paperVolumeFor(marketId, ledger.trades) + activityVolume(marketId, minutes, remainingSec, spot, beat);
   const search = { d: minutes };
   const upCents = easedUp != null ? Math.round(easedUp) : null;
   const downCents = easedUp != null ? Math.round(Math.max(0, 100 - easedUp)) : null;
@@ -290,7 +290,7 @@ function DayCard({ asset, nowMs }: { asset: UpDownAsset; nowMs: number }) {
   const odds = useSticky(spotShareOdds(spot, beat, minutes, remainingSec), windowKey);
   const ledger = usePaperLedger();
   const marketId = `reference-${asset}-${w.start}-${minutes}`;
-  const vol = paperVolumeFor(marketId, ledger.trades);
+  const vol = paperVolumeFor(marketId, ledger.trades) + activityVolume(marketId, minutes, remainingSec, spot, beat);
   const yes = odds?.up ?? 0;
   const no = odds?.down ?? 0;
   const known = Boolean(odds);

@@ -35,7 +35,7 @@ import { UpDownTradeBar } from "./trade-bar";
 import { PoolRoundCard, PoolRulesCard, PoolTradeBar } from "./pool-trade";
 import { ActivityCard, AlsoTrading, PositionsCard, RulesCard, StatsCard } from "./sections";
 import { cryptoLogoUrl } from "@/lib/crypto-logo";
-import { spotShareOdds } from "@/lib/paper/spot-odds";
+import { activityVolume, spotShareOdds } from "@/lib/paper/spot-odds";
 import { formatLiq } from "@/lib/paper/virtual-liquidity";
 import { paperVolumeFor, usePaperLedger } from "@/lib/paper/ledger";
 import { runPaperResultRobot } from "@/lib/paper/settle-robot";
@@ -202,7 +202,9 @@ export function UpDownDetail({
   const settlement = assetSettlementPolicy(asset, minutes);
   const paper = usePaperLedger();
   const referenceId = `reference-${asset}-${w.start}-${minutes}`;
-  const paperVol = paperVolumeFor(referenceId, paper.trades);
+  const paperVol =
+    paperVolumeFor(referenceId, paper.trades) +
+    activityVolume(referenceId, minutes, remainingSec, shownCurrent, shownBeat);
   const yesNo = minutes >= 1440;
   const upLabel = yesNo ? "Yes" : "Up";
   const downLabel = yesNo ? "No" : "Down";
