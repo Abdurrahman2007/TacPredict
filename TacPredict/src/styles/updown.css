@@ -658,6 +658,35 @@
     background: transparent;
   }
 }
+.ud-trade-screen .pd-order {
+  display: grid;
+  gap: 12px;
+}
+.ud-trade-screen .pd-order-controls,
+.ud-trade-screen .pd-amount-panel {
+  background: #141b20;
+  border: 1px solid #ffffff14;
+  border-radius: 22px;
+}
+.ud-trade-screen .pd-amount-input {
+  min-height: 92px;
+  font-size: 64px;
+  font-weight: 650;
+  color: #f4f7fa;
+}
+.ud-trade-screen .pd-presets button {
+  min-height: 40px;
+  background: #243038;
+  color: #f4f7fa;
+  font-weight: 700;
+}
+.ud-trade-screen .pd-submit {
+  min-height: 54px;
+  background: #1faa56;
+  color: #fff;
+  font-weight: 750;
+  box-shadow: 0 10px 24px #1faa5633;
+}
 .ud-home-durations {
   scrollbar-width: none;
 }

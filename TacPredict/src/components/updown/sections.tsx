@@ -25,6 +25,11 @@ import {
 import { VirtualPortfolio } from "@/components/virtual/virtual-portfolio";
 import { cryptoLogoUrl } from "@/lib/crypto-logo";
 import { usePaperLedger } from "@/lib/paper/ledger";
+import { useBaseWallet } from "@/lib/onchain/use-base-wallet";
+import { requestWalletProvider } from "@/lib/onchain/pick-provider";
+import { useTacMarket } from "@/lib/tac-set/book";
+import { useChainFills } from "@/lib/tac-set/fills";
+import { executeTacSell } from "@/lib/tac-set/actions";
 
 function MyPositions({ market }: { market: Market }) {
   const [tab, setTab] = useState<"positions" | "history">("positions");
@@ -119,9 +124,43 @@ function PaperPositionsBlock({
   const [popup, setPopup] = useState("");
   const [busy, setBusy] = useState(false);
   const ledger = usePaperLedger();
+  const wallet = useBaseWallet();
+  const chain = useTacMarket(wallet.address, marketId);
+  const fills = useChainFills().filter((fill) => fill.marketId === marketId);
   const zone = useTimeZone();
-  const open = ledger.positions.filter((p) => p.marketId === marketId);
-  const history = ledger.trades.filter((t) => t.marketId === marketId).slice(0, 20);
+  const chainRows = (["Up", "Down"] as const).flatMap((side) => {
+    const book = side === "Up" ? chain.data?.up : chain.data?.down;
+    if (!book || !(book.shares > 0.01)) return [];
+    return [
+      {
+        id: `chain-${side}`,
+        side,
+        shares: book.shares,
+        avgCost: book.cost / book.shares,
+        chain: true as const,
+      },
+    ];
+  });
+  const paperRows = ledger.positions
+    .filter((p) => p.marketId === marketId)
+    .filter((p) => !chainRows.some((row) => row.side === p.side))
+    .map((p) => ({ id: p.id, side: p.side, shares: p.shares, avgCost: p.avgCost, chain: false as const }));
+  const open = [...chainRows, ...paperRows];
+  const history =
+    fills.length > 0
+      ? fills
+      : chainRows.length > 0
+        ? chainRows.map((row) => ({
+            id: `seen-${row.id}`,
+            side: row.side,
+            kind: "buy" as const,
+            usdc: row.shares * row.avgCost,
+            shares: row.shares,
+            priceCents: row.avgCost * 100,
+            at: new Date().toISOString(),
+            realizedPnl: undefined as number | undefined,
+          }))
+        : ledger.trades.filter((t) => t.marketId === marketId).slice(0, 20);
   const markOf = (side: "Up" | "Down") => (side === "Up" ? upCents : downCents);
   const total = open.reduce((sum, p) => {
     const c = markOf(p.side);
@@ -134,7 +173,7 @@ function PaperPositionsBlock({
   }, 0);
 
   async function sell(id: string) {
-    const position = ledger.positions.find((p) => p.id === id);
+    const position = open.find((p) => p.id === id);
     if (!position) {
       setNotice("Position not found");
       return;
@@ -146,6 +185,31 @@ function PaperPositionsBlock({
     }
     setConfirm(null);
     if (busy) return;
+    if (position.chain) {
+      if (!wallet.address) {
+        setNotice("Connect your wallet to sell");
+        return;
+      }
+      setBusy(true);
+      const signer = await requestWalletProvider(wallet.provider, wallet.wallets);
+      if (!signer) {
+        setNotice("Open your wallet to sign");
+        setBusy(false);
+        return;
+      }
+      const res = await executeTacSell({
+        provider: signer,
+        address: wallet.address,
+        chainId: wallet.chainId,
+        switchToBase: wallet.switchToBase,
+        key: marketId,
+        side: position.side,
+      });
+      setPopup(res.ok ? `Sold ${position.side}` : "");
+      if (!res.ok) setNotice(res.message);
+      setBusy(false);
+      return;
+    }
     const cents = sellCents(markOf(position.side), position.avgCost);
     setBusy(true);
     const res = ledger.sell(id, cents);

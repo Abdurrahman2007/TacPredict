@@ -6,6 +6,8 @@ import { useWalletAccess } from "@/hooks/use-wallet-access";
 import { useBaseWallet } from "@/lib/onchain/use-base-wallet";
 import { usePaperLedger, type PaperPosition } from "@/lib/paper/ledger";
 import { useTacBalance } from "@/lib/tac-set/use-tac-balance";
+import { useOpenTacPositions } from "@/lib/tac-set/book";
+import { useChainFills } from "@/lib/tac-set/fills";
 import "@/styles/portfolio-v2.css";
 
 export const Route = createFileRoute("/profile")({
@@ -34,6 +36,8 @@ function PortfolioPage() {
   const wallet = useBaseWallet();
   const access = useWalletAccess("/profile");
   const ledger = usePaperLedger();
+  const chain = useOpenTacPositions(wallet.address);
+  const fills = useChainFills();
   const tac = useTacBalance(wallet.address);
   const [hidden, setHidden] = useOverviewPrivacy();
   const [tab, setTab] = useState<"positions" | "history">("positions");
@@ -42,15 +46,18 @@ function PortfolioPage() {
   const disconnected = !wallet.address;
   const showConnect = !wallet.address && !wallet.restoring;
 
-  const positionValue = useMemo(
-    () => ledger.positions.reduce((sum: number, p: PaperPosition) => sum + p.shares * p.avgCost, 0),
-    [ledger.positions],
-  );
+  const positionValue = useMemo(() => {
+    const chainValue = (chain.data ?? []).reduce((sum, row) => sum + row.cost, 0);
+    if (chainValue > 0) return chainValue;
+    return ledger.positions.reduce((sum: number, p: PaperPosition) => sum + p.shares * p.avgCost, 0);
+  }, [chain.data, ledger.positions]);
   const available = disconnected ? 0 : tac.usd;
-  const openCount = disconnected ? 0 : ledger.positions.length;
+  const openRows = chain.data ?? [];
+  const openCount = disconnected ? 0 : openRows.length || ledger.positions.length;
   const volume = disconnected
     ? 0
-    : ledger.trades.reduce((sum, t) => sum + (t.kind === "buy" ? t.usdc : 0), 0);
+    : fills.reduce((sum, fill) => sum + (fill.kind === "buy" ? fill.usdc : 0), 0) ||
+      ledger.trades.reduce((sum, t) => sum + (t.kind === "buy" ? t.usdc : 0), 0);
 
   async function copyAddress() {
     if (!wallet.address) {
@@ -161,6 +168,28 @@ function PortfolioPage() {
               <b>No open positions</b>
               <Link to="/">Trade a live market</Link>
             </div>
+          ) : openRows.length > 0 ? (
+            <ul className="pf-pro-list">
+              {openRows.map((p) => (
+                <li key={`${p.key}-${p.side}`}>
+                  <div className="pf-pro-row-main">
+                    <span className="pf-pro-side" data-side={p.side}>
+                      {p.side}
+                    </span>
+                    <div>
+                      <strong>{p.title}</strong>
+                      <small>
+                        {p.shares.toFixed(2)} sh · {p.shares > 0 ? ((p.cost / p.shares) * 100).toFixed(0) : "0"}¢
+                      </small>
+                    </div>
+                  </div>
+                  <div className="pf-pro-row-val">
+                    <b>{money(p.cost, hidden)}</b>
+                    <small>On Base</small>
+                  </div>
+                </li>
+              ))}
+            </ul>
           ) : (
             <ul className="pf-pro-list">
               {ledger.positions.map((p) => {
@@ -194,10 +223,32 @@ function PortfolioPage() {
               })}
             </ul>
           )
-        ) : ledger.trades.length === 0 || disconnected ? (
+        ) : (fills.length === 0 && ledger.trades.length === 0) || disconnected ? (
           <div className="pf-pro-empty">
             <b>No fills yet</b>
           </div>
+        ) : fills.length > 0 ? (
+          <ul className="pf-pro-list">
+            {fills.slice(0, 40).map((t) => (
+              <li key={t.id}>
+                <div className="pf-pro-row-main">
+                  <span className="pf-pro-side" data-side={t.side} data-kind={t.kind}>
+                    {t.kind === "buy" ? "Buy" : "Sell"}
+                  </span>
+                  <div>
+                    <strong>{t.title}</strong>
+                    <small>
+                      {t.side} · {t.shares.toFixed(2)} @ {t.priceCents.toFixed(0)}¢
+                    </small>
+                  </div>
+                </div>
+                <div className="pf-pro-row-val">
+                  <b>{money(t.usdc, hidden)}</b>
+                  <small>On Base</small>
+                </div>
+              </li>
+            ))}
+          </ul>
         ) : (
           <ul className="pf-pro-list">
             {ledger.trades.slice(0, 40).map((t) => (

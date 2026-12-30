@@ -1,4 +1,6 @@
 import { useEffect, useId, useMemo, useRef, useState } from "react";
+import { useQueryClient } from "@tanstack/react-query";
+import { pushFill } from "@/lib/tac-set/fills";
 import type { Market } from "@/domain/markets/types";
 import { useLoginDialog } from "@/components/login-dialog";
 import { usePaperLedger } from "@/lib/paper/ledger";
@@ -64,6 +66,7 @@ export function PaperAmountCard({
   const [steps, setSteps] = useState<{ label: string; state: "wait" | "active" | "done" }[]>([]);
   const [popup, setPopup] = useState("");
   const [popupHref, setPopupHref] = useState("");
+  const queryClient = useQueryClient();
   const tradeLock = useRef(false);
 
   // After a few seconds of preparing, let the user tap to nudge setup instead of a dead button.
@@ -142,6 +145,20 @@ export function PaperAmountCard({
       },
     });
     if (res.ok) {
+      pushFill({
+        id: res.hash || `${market.id}-${Date.now()}`,
+        marketId: market.id,
+        title: market.title,
+        side,
+        kind: "buy",
+        usdc: res.usdc,
+        shares: priceCents ? res.usdc / (priceCents / 100) : res.usdc,
+        priceCents: priceCents ?? 50,
+        at: new Date().toISOString(),
+        ...(res.hash ? { hash: res.hash } : {}),
+      });
+      void queryClient.invalidateQueries({ queryKey: ["tac-market"] });
+      void queryClient.invalidateQueries({ queryKey: ["tac-open"] });
       setSteps((current) => current.map((step) => ({ ...step, state: "done" })));
       setPopup(`Bought $${res.usdc.toFixed(2)} ${side}`);
       setPopupHref(res.hash && res.hash.length > 10 ? `https://basescan.org/tx/${res.hash}` : "");
@@ -349,7 +366,7 @@ export function PaperAmountCard({
               />
             </label>
             <div className="pd-presets">
-              {[1, 5, 10, 20].map((n) => (
+              {[1, 5, 10, 50].map((n) => (
                 <button
                   type="button"
                   key={n}
